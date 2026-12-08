@@ -1,0 +1,11 @@
+{
+  "name": "puantaj-tests",
+  "private": true,
+  "description": "Puantaj uygulaması tarayıcı testleri",
+  "scripts": {
+    "test": "node --test --test-concurrency=1"
+  },
+  "devDependencies": {
+    "playwright": "1.49.1"
+  }
+}

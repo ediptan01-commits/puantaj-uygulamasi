@@ -1400,6 +1400,8 @@ class="main">
             <button class="managementButton" onclick="openEmployeeManager()">👷<span>Çalışanlar</span></button>
             <button class="managementButton" onclick="downloadBackup()">💾<span>Yedek İndir</span></button>
             <button class="managementButton" onclick="openRestorePicker()">📥<span>Yedekten Yükle</span></button>
+            <button class="managementButton" onclick="exportIndividualCSV()">📊<span>Aylık Rapor (Excel)</span></button>
+            <button class="managementButton" onclick="printIndividualPDF()">📄<span>Aylık Rapor (PDF)</span></button>
             <button class="managementButton" onclick="window.startPuantajGuide && window.startPuantajGuide()">📖<span>Kullanım Rehberi</span></button>
             <button class="managementButton danger" onclick="openResetDataModal()">🗑️<span>Verileri Sıfırla</span></button>
         </div>
@@ -1620,6 +1622,7 @@ function loadData(){
         try { employees = JSON.parse(saved); } catch(error){ employees = []; }
     }
     if(!Array.isArray(employees)) employees = [];
+    employees = employees.filter(employee => employee && typeof employee === "object");
 
     if(savedSites){
         try { sites = JSON.parse(savedSites); } catch(error){ sites = []; }
@@ -1631,14 +1634,15 @@ function loadData(){
         if(typeof employee.siteId === "undefined") employee.siteId = "";
     });
 
-    saveData();
+    // Açılışta yalnızca eksik alanlar tamamlanır; bu bir kullanıcı işlemi sayılmaz.
+    saveData(false);
 }
 
 
-function saveData(){
+function saveData(countAsAction = true){
     localStorage.setItem("puantajEmployees", JSON.stringify(employees));
     localStorage.setItem("puantajIndividualSites", JSON.stringify(sites));
-    if (window.PuantajAds) window.PuantajAds.completedPuantajAction();
+    if (countAsAction && window.PuantajAds) window.PuantajAds.completedPuantajAction();
 }
 
 
@@ -2700,7 +2704,116 @@ function downloadBackup(){
     const url = URL.createObjectURL(blob); const a = document.createElement("a");
     a.href=url; a.download=`bireysel-puantaj-yedek-${new Date().toISOString().slice(0,10)}.json`;
     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    if(window.PuantajBackup) window.PuantajBackup.markDone();
     showToast("Yedek dosyası indirildi.");
+}
+
+
+/* ==================================================
+   AYLIK RAPOR (CSV / PDF)
+================================================== */
+
+const DAY_STATUS_LABELS = { worked:"Çalıştı", half:"Yarım gün", absent:"Gelmedi", leave:"İzinli", report:"Raporlu", note:"Not" };
+
+function buildIndividualReport(){
+    if(!currentEmployee) return null;
+    const month = getMonthData();
+    const year = currentDate.getFullYear(), monthIndex = currentDate.getMonth();
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+    const site = sites.find(s => s.id === currentEmployee.siteId);
+    const rows = [];
+    const t = { worked:0, half:0, absent:0, leave:0, report:0, hours:0, units:0 };
+    for(let day = 1; day <= daysInMonth; day++){
+        const d = month.days[String(day)];
+        if(!d) continue;
+        const date = new Date(year, monthIndex, day);
+        let hours = Number(d.hours || 0);
+        if(d.status === "worked"){ t.worked++; t.units += Number(d.wage ?? 1); }
+        else if(d.status === "half"){ t.half++; t.units += 0.5; hours = hours || 4; }
+        else if(d.status in t) t[d.status]++;
+        if(d.status === "worked" || d.status === "half") t.hours += hours;
+        rows.push({
+            date: date.toLocaleDateString("tr-TR"),
+            weekday: date.toLocaleDateString("tr-TR", { weekday:"long" }),
+            status: DAY_STATUS_LABELS[d.status] || "",
+            hours: (d.status === "worked" || d.status === "half") ? hours : "",
+            note: d.note || ""
+        });
+    }
+    const dailyRate = Number(month.dailyRate || 0);
+    const received = Number(month.received || 0);
+    const earned = dailyRate * t.units;
+    return {
+        name: currentEmployee.name || "",
+        site: site ? site.name : "",
+        monthLabel: new Intl.DateTimeFormat("tr-TR", { month:"long", year:"numeric" }).format(new Date(year, monthIndex, 1)),
+        monthKey: `${year}-${String(monthIndex + 1).padStart(2, "0")}`,
+        rows, totals: t, dailyRate, received, earned, balance: earned - received
+    };
+}
+
+function individualReportAllowed(){
+    if(!currentEmployee){ showToast("Önce çalışan ekleyin veya seçin."); return false; }
+    if(!isIndividualPro()){ openIndividualPro(); return false; }
+    return true;
+}
+
+function exportIndividualCSV(){
+    if(!individualReportAllowed()) return;
+    const r = buildIndividualReport();
+    const cell = v => `"${String(v).replaceAll('"','""')}"`;
+    const num = v => String(Math.round((Number(v) || 0) * 100) / 100).replace(".", ",");
+    const lines = [
+        ["Bireysel Puantaj", r.name].map(cell).join(";"),
+        ["Dönem", r.monthLabel].map(cell).join(";"),
+        ...(r.site ? [["Şantiye", r.site].map(cell).join(";")] : []),
+        "",
+        ["Tarih","Gün","Durum","Saat","Not"].map(cell).join(";"),
+        ...r.rows.map(x => [x.date, x.weekday, x.status, x.hours === "" ? "" : num(x.hours), x.note].map(cell).join(";")),
+        "",
+        ["Çalışılan gün", num(r.totals.worked)].map(cell).join(";"),
+        ["Yarım gün", num(r.totals.half)].map(cell).join(";"),
+        ["Gelmedi", num(r.totals.absent)].map(cell).join(";"),
+        ["İzinli", num(r.totals.leave)].map(cell).join(";"),
+        ["Raporlu", num(r.totals.report)].map(cell).join(";"),
+        ["Toplam saat", num(r.totals.hours)].map(cell).join(";"),
+        ["Günlük yevmiye (TL)", num(r.dailyRate)].map(cell).join(";"),
+        ["Hak edilen (TL)", num(r.earned)].map(cell).join(";"),
+        ["Alınan ödeme (TL)", num(r.received)].map(cell).join(";"),
+        ["Kalan (TL)", num(r.balance)].map(cell).join(";")
+    ];
+    const fileName = `puantaj-${r.name.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "-")}-${r.monthKey}.csv`;
+    const text = "\uFEFF" + lines.join("\r\n");
+    if(window.PuantajNative){ window.PuantajNative.saveText(fileName, "text/csv", text); return; }
+    const blob = new Blob([text], { type:"text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    showToast("Rapor indirildi.");
+}
+
+function printIndividualPDF(){
+    if(!individualReportAllowed()) return;
+    const r = buildIndividualReport();
+    const tl = v => (Number(v) || 0).toLocaleString("tr-TR", { style:"currency", currency:"TRY", maximumFractionDigits:2 });
+    const rows = r.rows.map(x => `<tr><td>${escapeHtml(x.date)}</td><td>${escapeHtml(x.weekday)}</td><td>${escapeHtml(x.status)}</td><td>${x.hours}</td><td>${escapeHtml(x.note)}</td></tr>`).join("")
+        || `<tr><td colspan="5">Bu ay için kayıt yok.</td></tr>`;
+    const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Puantaj Raporu</title>
+        <style>body{font-family:Arial,sans-serif;padding:24px;color:#18202a;font-size:12px}h1{margin:0 0 4px;font-size:20px}p{color:#555;margin:2px 0}
+        table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f1f3f6}
+        .sum td:first-child{font-weight:bold;width:45%}@media print{button{display:none}}</style></head><body>
+        <h1>${escapeHtml(r.name)}</h1><p>Puantaj Raporu · ${escapeHtml(r.monthLabel)}</p>${r.site ? `<p>Şantiye: ${escapeHtml(r.site)}</p>` : ""}
+        <table><thead><tr><th>Tarih</th><th>Gün</th><th>Durum</th><th>Saat</th><th>Not</th></tr></thead><tbody>${rows}</tbody></table>
+        <table class="sum"><tbody>
+        <tr><td>Çalışılan gün</td><td>${r.totals.worked}</td></tr><tr><td>Yarım gün</td><td>${r.totals.half}</td></tr>
+        <tr><td>Gelmedi / İzinli / Raporlu</td><td>${r.totals.absent} / ${r.totals.leave} / ${r.totals.report}</td></tr>
+        <tr><td>Toplam saat</td><td>${r.totals.hours}</td></tr><tr><td>Günlük yevmiye</td><td>${tl(r.dailyRate)}</td></tr>
+        <tr><td>Hak edilen</td><td>${tl(r.earned)}</td></tr><tr><td>Alınan ödeme</td><td>${tl(r.received)}</td></tr>
+        <tr><td>Kalan</td><td>${tl(r.balance)}</td></tr></tbody></table></body></html>`;
+    if(window.PuantajNative){ window.PuantajNative.printHtml(html); return; }
+    const w = window.open("", "_blank", "width=900,height=800");
+    if(!w){ showToast("Yazdırma penceresi açılamadı. Açılır pencerelere izin verin."); return; }
+    w.document.write(html.replace("<body>", '<body><button onclick="window.print()">PDF olarak kaydet / Yazdır</button>'));
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 250);
 }
 function openRestorePicker(){ document.getElementById("restoreFileInput").click(); }
 function restoreBackup(event){
@@ -2979,6 +3092,14 @@ if (employees.length > 0) {
         <div class="modalButtons"><button class="cancelButton" onclick="restoreIndividualPro()">Satın Almayı Geri Yükle</button></div>
     </div>
 </div>
+    <script>
+    window.puantajBackupConfig = {
+        mode: "individual",
+        hasData: () => employees.some(e => Object.values(e.months || {}).some(m => m && Object.keys(m.days || {}).length > 0)),
+        backup: () => downloadBackup()
+    };
+    </script>
+    <script src="backup-reminder.js"></script>
     <script src="onboarding.js"></script>
 </body>
 

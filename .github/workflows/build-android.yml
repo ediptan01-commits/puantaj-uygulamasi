@@ -12,7 +12,11 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -98,6 +102,7 @@ jobs:
           cp privacy.html android/app/src/main/assets/
           cp onboarding.css android/app/src/main/assets/
           cp onboarding.js android/app/src/main/assets/
+          cp backup-reminder.js android/app/src/main/assets/
 
           cp assets/icon_puantaj.webp \
             android/app/src/main/res/drawable/icon_puantaj.webp
@@ -169,8 +174,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 19
-                  versionName "1.0.18"
+                  versionCode 23
+                  versionName "1.1.0"
               }
 
               signingConfigs {
@@ -188,8 +193,10 @@ jobs:
                   }
 
                   release {
+                      // R8 1.1.0 (22) sürümünde telefonda çökmeye yol açtı; sebebi bulunana kadar kapalı.
                       minifyEnabled false
                       shrinkResources false
+                      proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
                       signingConfig signingConfigs.release
                   }
               }
@@ -206,6 +213,8 @@ jobs:
               implementation "com.google.android.ump:user-messaging-platform:4.0.0"
           }
           EOF
+
+          cp proguard-rules.pro android/app/proguard-rules.pro
 
           cat > android/app/src/main/res/values/styles.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -299,10 +308,36 @@ jobs:
 
           echo "APK imzasi gecerli."
 
+      - name: R8 sonrasi web-Android koprusunu dogrula
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          DEXDUMP="$ANDROID_HOME/build-tools/36.0.0/dexdump"
+          TMP=$(mktemp -d)
+          unzip -q -o "$APK" 'classes*.dex' -d "$TMP"
+          # JS'nin cagirdigi metot adlari release APK'da aynen bulunmali.
+          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction"
+          for dex in "$TMP"/classes*.dex; do "$DEXDUMP" "$dex"; done > "$TMP/dump.txt"
+          missing=0
+          for m in $METHODS; do
+            if grep -qE "name +: '$m'" "$TMP/dump.txt"; then
+              echo "OK  $m"
+            else
+              echo "EKSIK $m"; missing=1
+            fi
+          done
+          if [[ $missing -ne 0 ]]; then
+            echo "HATA: R8 kopru metotlarini silmis veya yeniden adlandirmis. proguard-rules.pro dosyasini kontrol edin."
+            exit 1
+          fi
+          echo "Kopru metotlari korunmus."
+
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.0.18
+          name: puantaj-android-v1.1.0
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -318,7 +353,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.0.18"
+          TAG="v1.1.0"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
@@ -345,7 +380,7 @@ jobs:
 
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Puantaj PRO 1.0.18 - Aylik ve Yillik Abonelik" \
+              --title "Puantaj 1.1.0 - Fazla mesai ve donem raporlari" \
               --generate-notes \
               "${FILES[@]}"
           fi

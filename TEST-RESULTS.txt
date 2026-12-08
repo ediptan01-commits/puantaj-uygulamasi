@@ -1,14 +1,19 @@
-PASS Bireysel unlimited sites and employees, PRO=0
-PASS Bireysel edit dialog actually clickable
-PASS Bireysel attendance, note, payment, month
-PASS Bireysel actual wage and payment inputs
-PASS Bireysel native backup and restore chooser
-PASS Bireysel invalid backup, delete cancel/confirm, reset
-PASS Kurumsal unlimited sites teams workers PRO=0
-PASS Kurumsal attendance and payment
-PASS Kurumsal reports CSV PDF free and native
-PASS Kurumsal backup and restore picker
-PASS Settings and privacy
-PASS Kurumsal validation, all statuses, calendar, report period, deletion, reset
-PASS No missing inline click handlers
-ALL TESTS PASSED
+Puantaj 1.1.0 - otomatik tarayıcı testleri
+
+Testler tests/ klasöründedir ve GitHub Actions'ta her gönderimde ("Testler" iş akışı)
+ve her Android derlemesinden önce çalışır. Testler geçmezse APK/AAB üretilmez.
+
+Elle çalıştırmak için:
+  cd tests
+  npm install
+  npx playwright install chromium
+  npm test
+
+Kapsam (19 test):
+- kurumsal.test.js: eski veriden geçiş, işaretlenmemiş gün, toplu işaretleme, önceki günü kopyalama,
+  çalışan düzenleme, fazla mesai / prim / kesinti hesabı, ücretsiz sürüm sınırı, dönem raporları,
+  CSV (PRO), ödeme silme, yedekten birleştirerek geri yükleme
+- bireysel.test.js: eski veriden geçiş, aylık CSV/PDF (PRO), yedek hatırlatması, Android kaydetme geri çağrısı
+- sayfalar.test.js: tüm sayfalar hatasız açılıyor, tüm onclick işleyicileri tanımlı
+
+Son yerel çalıştırma: 19/19 geçti. Fiziksel Android cihaz testi yapılmadı.

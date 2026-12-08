@@ -1,12 +1,32 @@
-Puantaj 1.0.9 (10)
+Puantaj 1.1.0 (23)
 
-- Bireysel ve Kurumsal yedek kaydetme ve yedekten geri yükleme düzeltildi.
-- Yedek dosyaları Android'in konum seçme ve kaydetme ekranıyla kaydedilir; başarı mesajı yalnızca dosya yazıldıktan sonra gösterilir.
-- Şantiye, ekip, çalışan ve rapor kullanımındaki eski PRO sınırları kaldırıldı.
-- Bireysel çalışan düzenleme ve boş başlangıç/sıfırlama hataları düzeltildi.
-- PDF/CSV dışa aktarma, rapor dönemi ve yarım gün hesapları düzeltildi.
-- Gizlilik bağlantısı ve diyalogların görünürlüğü iyileştirildi.
+Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 500 karakter sınırı):
 
-13 otomatik tarayıcı test grubu geçti. Fiziksel Android cihaz testi bu çalışma sırasında yapılamadı.
+Yeni: Fazla mesai saati ve ücreti, çalışan düzenleme, geçmiş ay ve tarih aralığı raporları, raporlarda hak ediş / ödenen / kalan tutarlar, prim ve kesinti kaydı, ödeme tarihi seçme ve ödeme silme, "Önceki Günü Kopyala" ve "Hepsini Çalıştı Yap". Bireysel bölüme aylık Excel ve PDF rapor eklendi. Yedek almayı unutanlara hatırlatma eklendi. İşaretlenmemiş günler artık "Çalıştı" görünmüyor.
 
-Test APK'sı `.debug` paketine sahiptir ve mağazadaki uygulamadan ayrı kurulur. Google Play için `app-release.aab` kullanılır. Paket kimliği ve mevcut yayın anahtarı yapılandırması korunmuştur.
+Ayrıntılar:
+
+Kurumsal
+- Çalışan düzenleme: ad, görev, telefon, yevmiye, mesai ücreti ve ekip sonradan değiştirilebiliyor (önceden yalnızca silip yeniden eklenebiliyordu ve bu ödemeleri de siliyordu).
+- Fazla mesai: ekip ekranında her çalışana o gün için mesai saati girilebiliyor. Saat ücreti çalışan bilgisinden alınır; boşsa yevmiye ÷ 8 × 1,5 kullanılır.
+- Raporlar: Günlük / Haftalık / Aylık / Tarih Aralığı. Oklarla önceki dönemlere gidilebiliyor, ay veya tarih seçilebiliyor.
+- Raporlarda gün, mesai, hak ediş, ödenen ve fark; ekip ve şantiye toplamlarıyla. Excel/CSV ve PDF çıktılarında toplam satırı var.
+- Ödemeler: tarih seçilebiliyor; "Prim / Ek ödeme" (hak edişe eklenir) ve "Kesinti" (hak edişten düşülür) türleri eklendi; ödeme kaydı silinebiliyor.
+- "Önceki Günü Kopyala": dünkü işaretleri, bu gün henüz işaretlenmemiş çalışanlara kopyalar.
+- İşaretlenmemiş gün "İşaretlenmedi" olarak gösteriliyor; "Hepsini Çalıştı Yap" ile tek dokunuşta işaretlenebiliyor; seçili duruma tekrar dokunmak işareti kaldırıyor.
+
+Bireysel
+- Seçili çalışanın ayı için Excel/CSV ve PDF rapor (gün gün durum, saat, not; hak edilen, alınan, kalan).
+
+Genel
+- Yedek hatırlatması: son yedekten 14 gün sonra (hiç yedek yoksa ilk kullanımdan 7 gün sonra) altta küçük bir uyarı çıkar. "Sonra" 3 gün erteler.
+- Kayıtlı veriler korunarak yeni veri sürümüne otomatik geçiliyor.
+- Açılışta gereksiz reklam sayımı düzeltildi.
+
+Ücretli özellikler (değişmedi):
+- Ücretsiz sürümde kurumsalda 3 şantiye, 3 ekip, 3 çalışan; bireyselde 3 şantiye, 3 çalışan.
+- Excel/CSV ve PDF dışa aktarma PRO özelliğidir (bireysel rapor dahil). Rapor ekranını görüntülemek ücretsizdir.
+
+Teknik (1.1.0 / 23):
+- 22 numaralı derlemede açılan R8 ve androidx.fragment güncellemesi telefonda çökmeye yol açtı; ikisi de geri alındı.
+  Derleme ayarları 21 numaralı (telefonda denenmiş) derlemeyle aynı. R8 kuralları proguard-rules.pro'da duruyor; çökme sebebi bulununca tekrar açılacak.
