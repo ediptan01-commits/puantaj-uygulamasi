@@ -174,7 +174,7 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 21
+                  versionCode 22
                   versionName "1.1.0"
               }
 
@@ -193,8 +193,10 @@ jobs:
                   }
 
                   release {
-                      minifyEnabled false
-                      shrinkResources false
+                      // R8: kod küçültme ve karartma (Play Console "DEX kodu optimizasyonu" uyarısı için)
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
                       signingConfig signingConfigs.release
                   }
               }
@@ -209,8 +211,12 @@ jobs:
               implementation "com.android.billingclient:billing:8.2.1"
               implementation "com.google.android.gms:play-services-ads:25.5.0"
               implementation "com.google.android.ump:user-messaging-platform:4.0.0"
+              // Reklam SDK'sının getirdiği eski androidx.fragment yerine güncel sürüm
+              implementation "androidx.fragment:fragment:1.8.9"
           }
           EOF
+
+          cp proguard-rules.pro android/app/proguard-rules.pro
 
           cat > android/app/src/main/res/values/styles.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>

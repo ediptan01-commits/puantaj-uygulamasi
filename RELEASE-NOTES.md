@@ -1,4 +1,4 @@
-Puantaj 1.1.0 (21)
+Puantaj 1.1.0 (22)
 
 Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 500 karakter sınırı):
 
@@ -26,3 +26,7 @@ Genel
 Ücretli özellikler (değişmedi):
 - Ücretsiz sürümde kurumsalda 3 şantiye, 3 ekip, 3 çalışan; bireyselde 3 şantiye, 3 çalışan.
 - Excel/CSV ve PDF dışa aktarma PRO özelliğidir (bireysel rapor dahil). Rapor ekranını görüntülemek ücretsizdir.
+
+Teknik (1.1.0 / 22):
+- R8 kod küçültme ve karartma açıldı (Play Console "DEX kodu optimizasyonu" uyarısı). Web-Android köprü metotları proguard-rules.pro ile korunuyor.
+- androidx.fragment güncel sürüme çekildi.
