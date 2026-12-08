@@ -1,12 +1,14 @@
-Puantaj 1.0.9 (10)
+Puantaj 1.0.19 (20)
 
-- Bireysel ve Kurumsal yedek kaydetme ve yedekten geri yükleme düzeltildi.
-- Yedek dosyaları Android'in konum seçme ve kaydetme ekranıyla kaydedilir; başarı mesajı yalnızca dosya yazıldıktan sonra gösterilir.
-- Şantiye, ekip, çalışan ve rapor kullanımındaki eski PRO sınırları kaldırıldı.
-- Bireysel çalışan düzenleme ve boş başlangıç/sıfırlama hataları düzeltildi.
-- PDF/CSV dışa aktarma, rapor dönemi ve yarım gün hesapları düzeltildi.
-- Gizlilik bağlantısı ve diyalogların görünürlüğü iyileştirildi.
+Google Play "Bu sürümdeki yenilikler" metni (Türkçe):
 
-13 otomatik tarayıcı test grubu geçti. Fiziksel Android cihaz testi bu çalışma sırasında yapılamadı.
+- Kurumsal: İşaretlenmemiş günler artık "Çalıştı" gibi görünmüyor; ekranda "İşaretlenmedi" olarak gösteriliyor. Böylece ekipte görünen gün sayısı ile ücret hesabı birbirini tutuyor.
+- Kurumsal: "Hepsini Çalıştı Yap" düğmesiyle o gün işaretlenmemiş tüm çalışanlar tek dokunuşla işaretlenebiliyor.
+- Kurumsal: Seçili duruma tekrar dokunarak yanlış girilen işaret kaldırılabiliyor.
+- Kurumsal: Yarım gün çalışanlar "Çalıştı" sayısına dahil edildi.
+- Uygulama açılışında gereksiz reklam sayımı düzeltildi.
+- Kayıtlı veriler korunarak yeni veri sürümüne otomatik geçiliyor.
 
-Test APK'sı `.debug` paketine sahiptir ve mağazadaki uygulamadan ayrı kurulur. Google Play için `app-release.aab` kullanılır. Paket kimliği ve mevcut yayın anahtarı yapılandırması korunmuştur.
+Notlar:
+- Ücretsiz sürümdeki sınırlar değişmedi: kurumsalda 3 şantiye, 3 ekip ve 3 çalışan; bireyselde 3 şantiye ve 3 çalışan. Kurumsal CSV/PDF rapor PRO özelliğidir.
+- Önceki sürümlerde hiç işaretlenmemiş geçmiş günler ücrete zaten dahil edilmiyordu; bu sürümde yalnızca görünümleri düzeltildi, eski kayıtlar değiştirilmedi.

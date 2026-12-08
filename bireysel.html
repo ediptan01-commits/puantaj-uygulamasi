@@ -1620,6 +1620,7 @@ function loadData(){
         try { employees = JSON.parse(saved); } catch(error){ employees = []; }
     }
     if(!Array.isArray(employees)) employees = [];
+    employees = employees.filter(employee => employee && typeof employee === "object");
 
     if(savedSites){
         try { sites = JSON.parse(savedSites); } catch(error){ sites = []; }
@@ -1631,14 +1632,15 @@ function loadData(){
         if(typeof employee.siteId === "undefined") employee.siteId = "";
     });
 
-    saveData();
+    // Açılışta yalnızca eksik alanlar tamamlanır; bu bir kullanıcı işlemi sayılmaz.
+    saveData(false);
 }
 
 
-function saveData(){
+function saveData(countAsAction = true){
     localStorage.setItem("puantajEmployees", JSON.stringify(employees));
     localStorage.setItem("puantajIndividualSites", JSON.stringify(sites));
-    if (window.PuantajAds) window.PuantajAds.completedPuantajAction();
+    if (countAsAction && window.PuantajAds) window.PuantajAds.completedPuantajAction();
 }
 
 

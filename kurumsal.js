@@ -336,10 +336,38 @@ function loadData(){
 
     }
 
-    if(!Array.isArray(data.payments)){
+    migrateData();
 
-    data.payments=[];
+}
 
+
+/* VERİ SÜRÜMÜ / GÜNCELLEME
+   Eski sürümlerin kayıtları silinmez; yalnızca eksik alanlar tamamlanır. */
+
+const DATA_SCHEMA_VERSION = 2;
+
+function migrateData(){
+
+    if(!data || typeof data !== "object" || Array.isArray(data))
+        data = {};
+
+    if(typeof data.company !== "string") data.company = "";
+
+    ["sites","teams","workers","payments"].forEach(key => {
+        if(!Array.isArray(data[key])) data[key] = [];
+    });
+
+    data.workers.forEach(worker => {
+        if(!worker || typeof worker !== "object") return;
+        if(!worker.attendance || typeof worker.attendance !== "object" || Array.isArray(worker.attendance))
+            worker.attendance = {};
+    });
+
+    const oldVersion = Number(data.schemaVersion) || 1;
+
+    if(oldVersion < DATA_SCHEMA_VERSION){
+        data.schemaVersion = DATA_SCHEMA_VERSION;
+        localStorage.setItem("kurumsalPuantaj", JSON.stringify(data));
     }
 
 }
@@ -861,7 +889,7 @@ function renderStatDetails() {
             String(today.getDate()).padStart(2, "0");
 
         workers = data.workers.filter(worker =>
-            (worker.attendance && worker.attendance[todayKey] || "worked") === "worked"
+            ["worked", "half"].includes(worker.attendance && worker.attendance[todayKey])
         );
     }
 
@@ -1078,7 +1106,7 @@ function render(){
         String(today.getMonth() + 1).padStart(2, "0") + "-" +
         String(today.getDate()).padStart(2, "0");
     const todayWorkers = data.workers.filter(worker =>
-        (worker.attendance && worker.attendance[todayKey] || "worked") === "worked"
+        ["worked", "half"].includes(worker.attendance && worker.attendance[todayKey])
     );
     document.getElementById("todayCount").textContent = todayWorkers.length;
 
@@ -1470,7 +1498,7 @@ function getWorkerStatus(worker){
             getTeamDateKey()
         ]
         ||
-        "worked"
+        ""
 
     );
 
@@ -1497,14 +1525,41 @@ function setWorkerStatus(
         worker.attendance={};
 
 
-    worker.attendance[
-        getTeamDateKey()
-    ] =
-        status;
+    const dateKey = getTeamDateKey();
+
+    // Aynı duruma tekrar dokunmak işareti kaldırır (yanlış girişi geri almak için).
+    if(worker.attendance[dateKey] === status)
+        delete worker.attendance[dateKey];
+    else
+        worker.attendance[dateKey] = status;
 
 
     saveData();
 
+    renderTeamDetail();
+
+}
+
+
+/* İŞARETLENMEYENLERİ TOPLU "ÇALIŞTI" YAP */
+
+function markUnmarkedWorked(){
+
+    const dateKey = getTeamDateKey();
+    const workers = data.workers.filter(w => w.teamId === currentTeamId);
+    let changed = 0;
+
+    workers.forEach(worker => {
+        if(!worker.attendance) worker.attendance = {};
+        if(!worker.attendance[dateKey]){
+            worker.attendance[dateKey] = "worked";
+            changed++;
+        }
+    });
+
+    if(changed === 0) return;
+
+    saveData();
     renderTeamDetail();
 
 }
@@ -1587,6 +1642,7 @@ function renderTeamDetail(){
     let absent=0;
     let leave=0;
     let report=0;
+    let unmarked=0;
 
 
     workers.forEach(worker=>{
@@ -1595,8 +1651,11 @@ function renderTeamDetail(){
             getWorkerStatus(worker);
 
 
-        if(status==="worked")
+        if(status==="worked" || status==="half")
             worked++;
+
+        if(!status)
+            unmarked++;
 
         if(status==="absent")
             absent++;
@@ -1628,6 +1687,16 @@ function renderTeamDetail(){
     document
     .getElementById("reportCount")
     .textContent=report;
+
+
+    const unmarkedBar =
+        document.getElementById("unmarkedBar");
+
+    if(unmarkedBar){
+        unmarkedBar.hidden = workers.length === 0 || unmarked === 0;
+        const label = document.getElementById("unmarkedText");
+        if(label) label.textContent = unmarked + " çalışan bu gün için işaretlenmedi.";
+    }
 
 
     const box =
@@ -1683,6 +1752,7 @@ function renderTeamDetail(){
                     <div class="workerName">
 
                         ${escapeHtml(worker.name)}
+                        ${status ? "" : '<span class="unmarkedTag">İşaretlenmedi</span>'}
 
                     </div>
 
@@ -1948,6 +2018,7 @@ function restoreMergedData(restored) {
       if (!merged.company) merged.company = restored.company || "";
 
       data = merged;
+      migrateData();
       saveData();
       render();
 

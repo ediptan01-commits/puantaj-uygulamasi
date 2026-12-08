@@ -849,6 +849,47 @@ select:focus-visible {
     color: white;
 }
 
+.unmarkedTag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 10px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.unmarkedBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 14px 4px;
+    padding: 9px 10px;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 12px;
+}
+
+.unmarkedBar[hidden] {
+    display: none;
+}
+
+.unmarkedBar button {
+    flex-shrink: 0;
+    padding: 7px 9px;
+    border: 0;
+    border-radius: 8px;
+    background: #16a34a;
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 .noWorkers {
     padding: 24px 12px;
     color: var(--muted);
