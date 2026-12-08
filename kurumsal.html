@@ -284,6 +284,9 @@
                 <b>Çalışanlar</b>
                 <button onclick="openModal('worker')">＋ Çalışan</button>
             </div>
+            <div class="dayTools">
+                <button type="button" onclick="copyPreviousDay()">⧉ Önceki Günü Kopyala</button>
+            </div>
             <div id="unmarkedBar" class="unmarkedBar" hidden>
                 <span id="unmarkedText"></span>
                 <button type="button" onclick="markUnmarkedWorked()">✓ Hepsini Çalıştı Yap</button>
@@ -304,9 +307,10 @@
     </div>
 
     <div class="reportTabs">
-        <button onclick="showReport('daily')">Günlük</button>
-        <button onclick="showReport('weekly')">Haftalık</button>
-        <button onclick="showReport('monthly')">Aylık</button>
+        <button data-report="daily" onclick="showReport('daily')">Günlük</button>
+        <button data-report="weekly" onclick="showReport('weekly')">Haftalık</button>
+        <button data-report="monthly" onclick="showReport('monthly')">Aylık</button>
+        <button data-report="custom" onclick="showReport('custom')">Tarih Aralığı</button>
     </div>
 
     <div id="reportContent" class="reportContent">
@@ -351,6 +355,11 @@
                 <input id="workerWage" type="number" min="0" placeholder="Örn: 2000">
             </div>
 
+            <div class="field">
+                <label for="workerOvertimeRate">Fazla Mesai Saat Ücreti (TL)</label>
+                <input id="workerOvertimeRate" type="number" min="0" step="0.01" placeholder="Boş bırakılırsa: yevmiye ÷ 8 × 1,5">
+            </div>
+
             <label for="workerTeam">Ekip</label>
             <select id="workerTeam"></select>
         </div>
@@ -367,11 +376,18 @@
                 <select id="paymentType">
                     <option value="wage">Maaş / Yevmiye</option>
                     <option value="advance">Avans</option>
+                    <option value="bonus">Prim / Ek ödeme (hak edişe eklenir)</option>
+                    <option value="deduction">Kesinti (hak edişten düşülür)</option>
                 </select>
             </div>
 
             <div class="field">
-                <label for="paymentAmount">Ödeme Tutarı (TL)</label>
+                <label for="paymentDate">Tarih</label>
+                <input id="paymentDate" type="date">
+            </div>
+
+            <div class="field">
+                <label for="paymentAmount">Tutar (TL)</label>
                 <input id="paymentAmount" type="number" min="0" placeholder="Örn: 5000">
             </div>
 
@@ -629,6 +645,14 @@
         applyPuantajTheme(prefs.theme || "light");
     })();
 </script>
+    <script>
+    window.puantajBackupConfig = {
+        mode: "corporate",
+        hasData: () => data.workers.some(w => Object.keys(w.attendance || {}).length > 0) || data.payments.length > 0,
+        backup: () => backupData()
+    };
+    </script>
+    <script src="backup-reminder.js"></script>
     <script src="onboarding.js"></script>
 </body>
 </html>

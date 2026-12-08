@@ -1764,3 +1764,85 @@ body.darkTheme .calendarDay.selected { background: #1d416e; color: #dbeafe; bord
 
 #appNoticeModal,#resetConfirmModal{z-index:10002}
 .modalBox{max-height:90vh;overflow-y:auto}
+
+/* ===== 1.1.0: fazla mesai, düzenleme, rapor dönemi ===== */
+.workerName { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.workerName .unmarkedTag { margin-left: 0; }
+.workerEdit {
+    margin-left: auto;
+    padding: 4px 8px;
+    border: 1px solid #d6dce6;
+    border-radius: 7px;
+    background: #f8fafc;
+    font-size: 12px;
+    cursor: pointer;
+}
+.overtimeInput {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+    color: #64748b;
+    font-size: 11px;
+}
+.overtimeInput input {
+    width: 64px;
+    min-height: 28px;
+    padding: 3px 6px;
+    border: 1px solid #d6dce6;
+    border-radius: 7px;
+    font-size: 12px;
+}
+.dayTools { display: flex; justify-content: flex-end; margin: 8px 14px 6px; }
+.dayTools button {
+    padding: 7px 10px;
+    border: 1px solid #c7d2fe;
+    border-radius: 8px;
+    background: #eef2ff;
+    color: #3730a3;
+    font-size: 11px;
+    font-weight: 700;
+}
+.reportTabs { flex-wrap: wrap; }
+.reportTabs button.active { background: var(--blue); border-color: var(--blue); color: white; }
+.reportPeriod {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 8px;
+    border-radius: 12px;
+    background: #f1f5fb;
+}
+.reportPeriod > div { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.reportPeriod > div strong { font-size: 14px; }
+.reportPeriod > button {
+    width: 36px; height: 36px;
+    border: 0; border-radius: 9px;
+    background: white; font-size: 20px; cursor: pointer;
+}
+.reportPeriod input { padding: 4px 6px; border: 1px solid #d6dce6; border-radius: 7px; font-size: 12px; }
+.reportCustom { justify-content: center; flex-wrap: wrap; }
+.reportCustom label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #64748b; }
+.reportTotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 7px; margin-bottom: 12px; }
+.reportTotals div { padding: 10px 8px; border: 1px solid var(--border); border-radius: 11px; text-align: center; }
+.reportTotals span { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+.reportTotals strong { font-size: 14px; }
+.reportTotals .remainingTotal strong { color: #b45309; }
+.reportTableWrap { overflow-x: auto; margin-bottom: 12px; }
+.reportTable { width: 100%; border-collapse: collapse; font-size: 12px; }
+.reportTable th, .reportTable td { padding: 7px 6px; border-bottom: 1px solid #edf0f5; text-align: left; white-space: nowrap; }
+.reportTable th { color: var(--muted); font-size: 11px; }
+.reportHint { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.paymentRow > b.paymentMinus { color: #b91c1c; }
+.paymentRow > b.paymentPlus { color: #16803c; }
+.paymentDelete {
+    flex-shrink: 0;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 13px;
+    cursor: pointer;
+}

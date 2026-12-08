@@ -98,6 +98,7 @@ jobs:
           cp privacy.html android/app/src/main/assets/
           cp onboarding.css android/app/src/main/assets/
           cp onboarding.js android/app/src/main/assets/
+          cp backup-reminder.js android/app/src/main/assets/
 
           cp assets/icon_puantaj.webp \
             android/app/src/main/res/drawable/icon_puantaj.webp
@@ -169,8 +170,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 20
-                  versionName "1.0.19"
+                  versionCode 21
+                  versionName "1.1.0"
               }
 
               signingConfigs {
@@ -302,7 +303,7 @@ jobs:
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.0.19
+          name: puantaj-android-v1.1.0
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -318,7 +319,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.0.19"
+          TAG="v1.1.0"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
@@ -345,7 +346,7 @@ jobs:
 
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Puantaj 1.0.19 - Hata duzeltmeleri" \
+              --title "Puantaj 1.1.0 - Fazla mesai ve donem raporlari" \
               --generate-notes \
               "${FILES[@]}"
           fi

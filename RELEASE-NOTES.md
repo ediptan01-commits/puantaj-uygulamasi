@@ -1,14 +1,28 @@
-Puantaj 1.0.19 (20)
+Puantaj 1.1.0 (21)
 
-Google Play "Bu sürümdeki yenilikler" metni (Türkçe):
+Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 500 karakter sınırı):
 
-- Kurumsal: İşaretlenmemiş günler artık "Çalıştı" gibi görünmüyor; ekranda "İşaretlenmedi" olarak gösteriliyor. Böylece ekipte görünen gün sayısı ile ücret hesabı birbirini tutuyor.
-- Kurumsal: "Hepsini Çalıştı Yap" düğmesiyle o gün işaretlenmemiş tüm çalışanlar tek dokunuşla işaretlenebiliyor.
-- Kurumsal: Seçili duruma tekrar dokunarak yanlış girilen işaret kaldırılabiliyor.
-- Kurumsal: Yarım gün çalışanlar "Çalıştı" sayısına dahil edildi.
-- Uygulama açılışında gereksiz reklam sayımı düzeltildi.
+Yeni: Fazla mesai saati ve ücreti, çalışan düzenleme, geçmiş ay ve tarih aralığı raporları, raporlarda hak ediş / ödenen / kalan tutarlar, prim ve kesinti kaydı, ödeme tarihi seçme ve ödeme silme, "Önceki Günü Kopyala" ve "Hepsini Çalıştı Yap". Bireysel bölüme aylık Excel ve PDF rapor eklendi. Yedek almayı unutanlara hatırlatma eklendi. İşaretlenmemiş günler artık "Çalıştı" görünmüyor.
+
+Ayrıntılar:
+
+Kurumsal
+- Çalışan düzenleme: ad, görev, telefon, yevmiye, mesai ücreti ve ekip sonradan değiştirilebiliyor (önceden yalnızca silip yeniden eklenebiliyordu ve bu ödemeleri de siliyordu).
+- Fazla mesai: ekip ekranında her çalışana o gün için mesai saati girilebiliyor. Saat ücreti çalışan bilgisinden alınır; boşsa yevmiye ÷ 8 × 1,5 kullanılır.
+- Raporlar: Günlük / Haftalık / Aylık / Tarih Aralığı. Oklarla önceki dönemlere gidilebiliyor, ay veya tarih seçilebiliyor.
+- Raporlarda gün, mesai, hak ediş, ödenen ve fark; ekip ve şantiye toplamlarıyla. Excel/CSV ve PDF çıktılarında toplam satırı var.
+- Ödemeler: tarih seçilebiliyor; "Prim / Ek ödeme" (hak edişe eklenir) ve "Kesinti" (hak edişten düşülür) türleri eklendi; ödeme kaydı silinebiliyor.
+- "Önceki Günü Kopyala": dünkü işaretleri, bu gün henüz işaretlenmemiş çalışanlara kopyalar.
+- İşaretlenmemiş gün "İşaretlenmedi" olarak gösteriliyor; "Hepsini Çalıştı Yap" ile tek dokunuşta işaretlenebiliyor; seçili duruma tekrar dokunmak işareti kaldırıyor.
+
+Bireysel
+- Seçili çalışanın ayı için Excel/CSV ve PDF rapor (gün gün durum, saat, not; hak edilen, alınan, kalan).
+
+Genel
+- Yedek hatırlatması: son yedekten 14 gün sonra (hiç yedek yoksa ilk kullanımdan 7 gün sonra) altta küçük bir uyarı çıkar. "Sonra" 3 gün erteler.
 - Kayıtlı veriler korunarak yeni veri sürümüne otomatik geçiliyor.
+- Açılışta gereksiz reklam sayımı düzeltildi.
 
-Notlar:
-- Ücretsiz sürümdeki sınırlar değişmedi: kurumsalda 3 şantiye, 3 ekip ve 3 çalışan; bireyselde 3 şantiye ve 3 çalışan. Kurumsal CSV/PDF rapor PRO özelliğidir.
-- Önceki sürümlerde hiç işaretlenmemiş geçmiş günler ücrete zaten dahil edilmiyordu; bu sürümde yalnızca görünümleri düzeltildi, eski kayıtlar değiştirilmedi.
+Ücretli özellikler (değişmedi):
+- Ücretsiz sürümde kurumsalda 3 şantiye, 3 ekip, 3 çalışan; bireyselde 3 şantiye, 3 çalışan.
+- Excel/CSV ve PDF dışa aktarma PRO özelliğidir (bireysel rapor dahil). Rapor ekranını görüntülemek ücretsizdir.

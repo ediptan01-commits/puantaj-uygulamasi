@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private ValueCallback<Uri[]> fileCallback;
     private String pendingText;
+    private String pendingName;
     private static final int OPEN_FILE = 21, SAVE_FILE = 22;
 
     @Override public void onCreate(Bundle state) {
@@ -368,10 +369,11 @@ private void setupBilling() {
             runOnUiThread(() -> {
                 if(pendingText != null){ notice("Lütfen açık kaydetme işlemini tamamlayın."); return; }
                 pendingText=text;
+                pendingName=name;
                 Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(mime).putExtra(Intent.EXTRA_TITLE,name.replaceAll("[/\\\\]","_"));
                 try { startActivityForResult(intent,SAVE_FILE); }
-                catch(Exception error){ pendingText=null; notice("Kaydetme ekranı açılamadı."); }
+                catch(Exception error){ pendingText=null; pendingName=null; notice("Kaydetme ekranı açılamadı."); }
             });
         }
         @JavascriptInterface public void printHtml(String html) {
@@ -401,12 +403,14 @@ private void setupBilling() {
         }
         if(request==SAVE_FILE){
             String text=pendingText; pendingText=null;
+            String savedName=pendingName; pendingName=null;
             if(result!=RESULT_OK || intent==null || intent.getData()==null){ notice("Kaydetme iptal edildi."); return; }
             if(text==null){ notice("Kaydetme kesildi. Lütfen yeniden yedek alın."); return; }
             try(OutputStream stream=getContentResolver().openOutputStream(intent.getData())){
                 if(stream==null) throw new java.io.IOException();
                 stream.write(text.getBytes(StandardCharsets.UTF_8));
                 notice("Dosya kaydedildi.");
+                runJs("window.onNativeFileSaved && window.onNativeFileSaved(" + org.json.JSONObject.quote(savedName == null ? "" : savedName) + ")");
             } catch(Exception error){ notice("Dosya kaydedilemedi. Lütfen tekrar deneyin."); }
         }
     }

@@ -90,58 +90,308 @@ function requirePro(action){
     return false;
 }
 
-function buildReportRows(type){
-    const today=new Date();
-    let start=new Date(today), end=new Date(today);
-    if(type==="weekly"){
-        const day=today.getDay(); const diff=day===0?-6:1-day;
-        start.setDate(today.getDate()+diff); end=new Date(start); end.setDate(start.getDate()+6);
-    } else if(type==="monthly"){
-        start=new Date(today.getFullYear(),today.getMonth(),1); end=new Date(today.getFullYear(),today.getMonth()+1,0);
-    }
-    const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    const startKey=key(start), endKey=key(end);
-    const rows=data.workers.map(worker=>{
-        let worked=0, absent=0, leave=0, report=0;
-        Object.entries(worker.attendance||{}).forEach(([date,status])=>{
-            if(date<startKey||date>endKey) return;
-            if(status==="worked") worked++; else if(status==="half") worked+=0.5; else if(status==="absent") absent++; else if(status==="leave") leave++; else if(status==="report") report++;
-        });
-        const team=data.teams.find(t=>t.id===worker.teamId);
-        const site=team?data.sites.find(s=>s.id===team.siteId):null;
-        return {name:worker.name||"-",team:team?.name||"Ekip yok",site:site?.name||"Şantiye yok",worked,absent,leave,report};
+/* TARİH / HESAP YARDIMCILARI */
+
+function dateKeyOf(date){
+    return date.getFullYear() + "-" +
+        String(date.getMonth() + 1).padStart(2,"0") + "-" +
+        String(date.getDate()).padStart(2,"0");
+}
+
+function dateFromKey(key){
+    const [y, m, d] = String(key).split("-").map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function paymentDateKey(payment){
+    if(!payment || !payment.date) return "";
+    const d = new Date(payment.date);
+    return isNaN(d) ? "" : dateKeyOf(d);
+}
+
+const PAYMENT_TYPE_LABELS = {
+    wage: "Maaş / Yevmiye",
+    advance: "Avans",
+    bonus: "Prim / Ek ödeme",
+    deduction: "Kesinti"
+};
+
+// Prim ve kesinti hak edişi değiştirir; maaş ve avans ödemedir.
+function isPaidPayment(payment){
+    return !payment.type || payment.type === "wage" || payment.type === "advance";
+}
+
+function workerOvertimeRate(worker){
+    const rate = Number(worker.overtimeRate);
+    if(rate > 0) return rate;
+    return (Number(worker.dailyWage) || 0) / 8 * 1.5;
+}
+
+/* Bir çalışanın verilen dönemdeki gün, mesai ve para özeti.
+   startKey / endKey boşsa tüm kayıtlar hesaplanır. */
+function workerPeriodSummary(worker, startKey, endKey){
+    const inRange = key => key && (!startKey || key >= startKey) && (!endKey || key <= endKey);
+    const all = !startKey && !endKey;
+    const s = { worked:0, half:0, absent:0, leave:0, report:0, days:0, overtimeHours:0,
+                wageEarned:0, overtimeEarned:0, bonus:0, deduction:0, earned:0, paid:0, remaining:0 };
+
+    Object.entries(worker.attendance || {}).forEach(([date, status]) => {
+        if(!inRange(date)) return;
+        if(status === "worked"){ s.worked++; s.days += 1; }
+        else if(status === "half"){ s.half++; s.days += 0.5; }
+        else if(status === "absent") s.absent++;
+        else if(status === "leave") s.leave++;
+        else if(status === "report") s.report++;
     });
-    reportCache={type,startKey,endKey,rows};
+
+    Object.entries(worker.overtime || {}).forEach(([date, hours]) => {
+        if(inRange(date)) s.overtimeHours += Number(hours) || 0;
+    });
+
+    (data.payments || []).forEach(payment => {
+        if(payment.workerId !== worker.id) return;
+        const key = paymentDateKey(payment);
+        if(!all && !inRange(key)) return;
+        const amount = Number(payment.amount) || 0;
+        if(payment.type === "bonus") s.bonus += amount;
+        else if(payment.type === "deduction") s.deduction += amount;
+        else s.paid += amount;
+    });
+
+    s.wageEarned = s.days * (Number(worker.dailyWage) || 0);
+    s.overtimeEarned = s.overtimeHours * workerOvertimeRate(worker);
+    s.earned = s.wageEarned + s.overtimeEarned + s.bonus - s.deduction;
+    s.remaining = s.earned - s.paid;
+    return s;
+}
+
+function formatNumberTR(value){
+    return (Math.round((Number(value) || 0) * 100) / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+}
+
+
+/* RAPORLAR */
+
+let reportState = { type: "monthly", anchor: new Date(), start: "", end: "" };
+
+function getReportRange(){
+    const a = new Date(reportState.anchor);
+    let start = new Date(a), end = new Date(a);
+    if(reportState.type === "weekly"){
+        const day = a.getDay();
+        start.setDate(a.getDate() + (day === 0 ? -6 : 1 - day));
+        end = new Date(start); end.setDate(start.getDate() + 6);
+    } else if(reportState.type === "monthly"){
+        start = new Date(a.getFullYear(), a.getMonth(), 1);
+        end = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+    } else if(reportState.type === "custom"){
+        const today = dateKeyOf(new Date());
+        let s = reportState.start || today, e = reportState.end || today;
+        if(s > e) [s, e] = [e, s];
+        return { startKey: s, endKey: e };
+    }
+    return { startKey: dateKeyOf(start), endKey: dateKeyOf(end) };
+}
+
+function getReportLabel(range){
+    const fmt = key => dateFromKey(key).toLocaleDateString("tr-TR", { day:"numeric", month:"long", year:"numeric" });
+    if(reportState.type === "monthly")
+        return new Intl.DateTimeFormat("tr-TR", { month:"long", year:"numeric" }).format(dateFromKey(range.startKey));
+    if(reportState.type === "daily") return fmt(range.startKey);
+    return fmt(range.startKey) + " – " + fmt(range.endKey);
+}
+
+function buildReportRows(){
+    const { startKey, endKey } = getReportRange();
+    const rows = data.workers.map(worker => {
+        const team = data.teams.find(t => t.id === worker.teamId);
+        const site = team ? data.sites.find(s => s.id === team.siteId) : null;
+        return {
+            name: worker.name || "-",
+            role: worker.role || "",
+            team: team ? team.name : "Ekip yok",
+            site: site ? site.name : "Şantiye yok",
+            dailyWage: Number(worker.dailyWage) || 0,
+            ...workerPeriodSummary(worker, startKey, endKey)
+        };
+    });
+    const totals = rows.reduce((t, r) => {
+        ["worked","half","absent","leave","report","days","overtimeHours","wageEarned","overtimeEarned","bonus","deduction","earned","paid","remaining"]
+            .forEach(k => t[k] = (t[k] || 0) + r[k]);
+        return t;
+    }, {});
+    reportCache = { type: reportState.type, startKey, endKey, rows, totals, label: getReportLabel({ startKey, endKey }) };
     return reportCache;
+}
+
+function showReport(type){
+    reportState.type = type;
+    reportState.anchor = new Date();
+    if(type === "custom" && !reportState.start){
+        const today = new Date();
+        reportState.start = dateKeyOf(new Date(today.getFullYear(), today.getMonth(), 1));
+        reportState.end = dateKeyOf(today);
+    }
+    renderReport();
+}
+
+function shiftReport(amount){
+    const a = new Date(reportState.anchor);
+    if(reportState.type === "daily") a.setDate(a.getDate() + amount);
+    else if(reportState.type === "weekly") a.setDate(a.getDate() + amount * 7);
+    else if(reportState.type === "monthly") a.setMonth(a.getMonth() + amount, 1);
+    reportState.anchor = a;
+    renderReport();
+}
+
+function setReportMonth(value){
+    if(!/^\d{4}-\d{2}$/.test(value)) return;
+    reportState.anchor = dateFromKey(value + "-01");
+    renderReport();
+}
+
+function setReportDate(value){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+    reportState.anchor = dateFromKey(value);
+    renderReport();
+}
+
+function setCustomRange(){
+    const s = document.getElementById("reportStart");
+    const e = document.getElementById("reportEnd");
+    if(s && s.value) reportState.start = s.value;
+    if(e && e.value) reportState.end = e.value;
+    renderReport();
+}
+
+function renderReport(){
+    const content = document.getElementById("reportContent");
+    if(!content) return;
+    document.querySelectorAll(".reportTabs button").forEach(btn =>
+        btn.classList.toggle("active", btn.dataset.report === reportState.type));
+
+    const r = buildReportRows();
+    const t = r.totals;
+    let picker;
+    if(reportState.type === "custom"){
+        picker = `<div class="reportPeriod reportCustom">
+            <label>Başlangıç <input id="reportStart" type="date" value="${r.startKey}" onchange="setCustomRange()"></label>
+            <label>Bitiş <input id="reportEnd" type="date" value="${r.endKey}" onchange="setCustomRange()"></label>
+        </div>`;
+    } else {
+        const input = reportState.type === "monthly"
+            ? `<input type="month" aria-label="Ay seç" value="${r.startKey.slice(0,7)}" onchange="setReportMonth(this.value)">`
+            : `<input type="date" aria-label="Tarih seç" value="${dateKeyOf(new Date(reportState.anchor))}" onchange="setReportDate(this.value)">`;
+        picker = `<div class="reportPeriod">
+            <button type="button" onclick="shiftReport(-1)" aria-label="Önceki dönem">‹</button>
+            <div><strong>${escapeHtml(r.label)}</strong>${input}</div>
+            <button type="button" onclick="shiftReport(1)" aria-label="Sonraki dönem">›</button>
+        </div>`;
+    }
+
+    let html = picker + `
+        <div class="reportTotals">
+            <div><span>Çalışılan gün</span><strong>${formatNumberTR(t.days)}</strong></div>
+            <div><span>Fazla mesai</span><strong>${formatNumberTR(t.overtimeHours)} sa</strong></div>
+            <div><span>Hak ediş</span><strong>${moneyTL(t.earned)}</strong></div>
+            <div><span>Ödenen</span><strong>${moneyTL(t.paid)}</strong></div>
+            <div class="remainingTotal"><span>Dönem farkı</span><strong>${moneyTL(t.remaining)}</strong></div>
+        </div>`;
+
+    if(!r.rows.length){
+        html += `<div class="empty"><div class="emptyIcon">📋</div>Henüz çalışan bulunmuyor.</div>`;
+        content.innerHTML = html;
+        return;
+    }
+
+    html += `<h3>Çalışan Raporu</h3><div class="reportTableWrap"><table class="reportTable">
+        <thead><tr><th>Çalışan</th><th>Ekip</th><th>Gün</th><th>Mesai</th><th>Hak ediş</th><th>Ödenen</th><th>Fark</th></tr></thead><tbody>`;
+    r.rows.forEach(x => {
+        html += `<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.team)}</td><td>${formatNumberTR(x.days)}</td>
+            <td>${formatNumberTR(x.overtimeHours)}</td><td>${moneyTL(x.earned)}</td><td>${moneyTL(x.paid)}</td><td>${moneyTL(x.remaining)}</td></tr>`;
+    });
+    html += `</tbody></table></div>`;
+
+    const group = key => {
+        const map = new Map();
+        r.rows.forEach(x => {
+            const g = map.get(x[key]) || { days:0, earned:0, paid:0 };
+            g.days += x.days; g.earned += x.earned; g.paid += x.paid;
+            map.set(x[key], g);
+        });
+        return [...map.entries()];
+    };
+    [["team","Ekip Raporu","Ekip"],["site","Şantiye Raporu","Şantiye"]].forEach(([key, title, col]) => {
+        html += `<h3>${title}</h3><div class="reportTableWrap"><table class="reportTable">
+            <thead><tr><th>${col}</th><th>Gün</th><th>Hak ediş</th><th>Ödenen</th></tr></thead><tbody>`;
+        group(key).forEach(([name, g]) => {
+            html += `<tr><td>${escapeHtml(name)}</td><td>${formatNumberTR(g.days)}</td><td>${moneyTL(g.earned)}</td><td>${moneyTL(g.paid)}</td></tr>`;
+        });
+        html += `</tbody></table></div>`;
+    });
+
+    html += `<p class="reportHint">Hak ediş = gün × yevmiye + mesai saati × mesai ücreti + prim − kesinti. Ödenen, bu dönem tarihli maaş ve avans ödemeleridir.</p>
+        <div class="reportExportActions">
+            <button type="button" onclick="exportReportCSV()">📊 Excel / CSV Dışa Aktar</button>
+            <button type="button" onclick="printReportPDF()">📄 PDF / Yazdır</button>
+        </div>`;
+    content.innerHTML = html;
 }
 
 function exportReportCSV(){
     if(!requirePro()) return;
-    const r=buildReportRows(reportCache.type||"monthly");
-    const company=(data.company||"Kurumsal Puantaj").replaceAll('"','""');
-    const lines=[
-      ["Kurumsal Puantaj",company].map(v=>`"${v}"`).join(";"),
-      ["Dönem",`${r.startKey} - ${r.endKey}`].map(v=>`"${v}"`).join(";"),
-      "",
-      ["Çalışan","Ekip","Şantiye","Çalıştı","Gelmedi","İzinli","Raporlu"].join(";"),
-      ...r.rows.map(x=>[x.name,x.team,x.site,x.worked,x.absent,x.leave,x.report].map(v=>`"${String(v).replaceAll('"','""')}"`).join(";"))
+    const r = buildReportRows();
+    const cell = v => `"${String(v).replaceAll('"','""')}"`;
+    const num = v => formatNumberTR(v).replace(/\./g, "");
+    const header = ["Çalışan","Görev","Ekip","Şantiye","Çalıştı","Yarım gün","Gelmedi","İzinli","Raporlu","Toplam gün","Fazla mesai (saat)","Yevmiye","Yevmiye tutarı","Mesai tutarı","Prim","Kesinti","Hak ediş","Ödenen","Fark"];
+    const line = x => [x.name, x.role, x.team, x.site].map(cell).concat(
+        [x.worked, x.half, x.absent, x.leave, x.report, x.days, x.overtimeHours, x.dailyWage, x.wageEarned, x.overtimeEarned, x.bonus, x.deduction, x.earned, x.paid, x.remaining].map(v => cell(num(v)))
+    ).join(";");
+    const totalRow = ["TOPLAM","","",""].map(cell).concat(
+        [r.totals.worked, r.totals.half, r.totals.absent, r.totals.leave, r.totals.report, r.totals.days, r.totals.overtimeHours, "", r.totals.wageEarned, r.totals.overtimeEarned, r.totals.bonus, r.totals.deduction, r.totals.earned, r.totals.paid, r.totals.remaining].map(v => cell(v === "" ? "" : num(v)))
+    ).join(";");
+    const lines = [
+        ["Kurumsal Puantaj", data.company || "Kurumsal Puantaj"].map(cell).join(";"),
+        ["Dönem", `${r.label} (${r.startKey} - ${r.endKey})`].map(cell).join(";"),
+        "",
+        header.map(cell).join(";"),
+        ...r.rows.map(line),
+        totalRow
     ];
-    if(window.PuantajNative){ window.PuantajNative.saveText(`puantaj-${r.type}-${r.startKey}.csv`, "text/csv", "\uFEFF"+lines.join("\r\n")); return; }
-    const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8;"});
-    const url=URL.createObjectURL(blob); const a=document.createElement("a");
-    a.href=url; a.download=`puantaj-${r.type}-${r.startKey}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    const fileName = `puantaj-${r.startKey}_${r.endKey}.csv`;
+    const text = "﻿" + lines.join("\r\n");
+    if(window.PuantajNative){ window.PuantajNative.saveText(fileName, "text/csv", text); return; }
+    const blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+function buildReportHtml(r, withButton){
+    const company = data.company || "Kurumsal Puantaj";
+    const rows = r.rows.map(x => `<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.team)}</td><td>${escapeHtml(x.site)}</td>
+        <td>${formatNumberTR(x.days)}</td><td>${x.absent}</td><td>${x.leave + x.report}</td><td>${formatNumberTR(x.overtimeHours)}</td>
+        <td>${moneyTL(x.earned)}</td><td>${moneyTL(x.paid)}</td><td>${moneyTL(x.remaining)}</td></tr>`).join("");
+    const t = r.totals;
+    return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Puantaj Raporu</title>
+        <style>body{font-family:Arial,sans-serif;padding:24px;color:#18202a;font-size:12px}h1{margin:0 0 6px;font-size:20px}p{color:#555}
+        table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f1f3f6}
+        tfoot td{font-weight:bold;background:#f8fafc}@media print{button{display:none}}</style></head><body>
+        <h1>${escapeHtml(company)}</h1><p>Puantaj Raporu · ${escapeHtml(r.label)} (${r.startKey} – ${r.endKey})</p>
+        ${withButton ? '<button onclick="window.print()">PDF olarak kaydet / Yazdır</button>' : ""}
+        <table><thead><tr><th>Çalışan</th><th>Ekip</th><th>Şantiye</th><th>Gün</th><th>Gelmedi</th><th>İzinli / Raporlu</th><th>Mesai (sa)</th><th>Hak ediş</th><th>Ödenen</th><th>Fark</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><td colspan="3">TOPLAM</td><td>${formatNumberTR(t.days)}</td><td>${t.absent}</td><td>${t.leave + t.report}</td><td>${formatNumberTR(t.overtimeHours)}</td><td>${moneyTL(t.earned)}</td><td>${moneyTL(t.paid)}</td><td>${moneyTL(t.remaining)}</td></tr></tfoot>
+        </table></body></html>`;
 }
 
 function printReportPDF(){
     if(!requirePro()) return;
-    const r=buildReportRows(reportCache.type||"monthly");
-    const company=(data.company||"Kurumsal Puantaj");
-    const rows=r.rows.map(x=>`<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.team)}</td><td>${escapeHtml(x.site)}</td><td>${x.worked}</td><td>${x.absent}</td><td>${x.leave}</td><td>${x.report}</td></tr>`).join("");
-    if(window.PuantajNative){ window.PuantajNative.printHtml(`<html><head><meta charset="utf-8"></head><body><h1>${escapeHtml(company)}</h1><p>${r.startKey} - ${r.endKey}</p><table border="1"><tr><th>Çalışan</th><th>Ekip</th><th>Şantiye</th><th>Çalıştı</th><th>Gelmedi</th><th>İzinli</th><th>Raporlu</th></tr>${rows}</table></body></html>`); return; }
-    const w=window.open("","_blank","width=1100,height=800");
+    const r = buildReportRows();
+    if(window.PuantajNative){ window.PuantajNative.printHtml(buildReportHtml(r, false)); return; }
+    const w = window.open("", "_blank", "width=1100,height=800");
     if(!w){ showAppNotice("PDF / yazdırma penceresi tarayıcı tarafından engellendi. Açılır pencerelere izin verin.", {title: "PDF / Yazdırma", type: "error"}); return; }
-    w.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Puantaj Raporu</title><style>body{font-family:Arial,sans-serif;padding:28px;color:#18202a}h1{margin:0 0 6px}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:22px}th,td{border:1px solid #ccc;padding:8px;text-align:left}th{background:#f1f3f6}@media print{button{display:none}}</style></head><body><h1>${escapeHtml(company)}</h1><p>Puantaj Raporu · ${escapeHtml(r.startKey)} - ${escapeHtml(r.endKey)}</p><button onclick="window.print()">PDF olarak kaydet / Yazdır</button><table><thead><tr><th>Çalışan</th><th>Ekip</th><th>Şantiye</th><th>Çalıştı</th><th>Gelmedi</th><th>İzinli</th><th>Raporlu</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
-    w.document.close(); w.focus(); setTimeout(()=>w.print(),250);
+    w.document.write(buildReportHtml(r, true));
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 250);
 }
 
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));}
@@ -159,155 +409,6 @@ function closeReports(){
     document.getElementById("mainScreen").style.display = "block";
 }
 
-function showReport(type){
-    reportCache.type=type;
-
-    const content = document.getElementById("reportContent");
-    const today = new Date();
-
-    let startDate = new Date(today);
-    let endDate = new Date(today);
-
-    if(type === "weekly"){
-        const day = today.getDay();
-        const diff = day === 0 ? -6 : 1 - day;
-
-        startDate.setDate(today.getDate() + diff);
-        endDate = new Date(startDate);
-        endDate.setDate(startDate.getDate() + 6);
-    }
-
-    if(type === "monthly"){
-        startDate = new Date(today.getFullYear(), today.getMonth(), 1);
-        endDate = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    }
-
-    const dateKey = date =>
-        date.getFullYear() + "-" +
-        String(date.getMonth() + 1).padStart(2,"0") + "-" +
-        String(date.getDate()).padStart(2,"0");
-
-    const startKey = dateKey(startDate);
-    const endKey = dateKey(endDate);
-
-    const workerTotals = data.workers.map(worker => {
-        let days = 0;
-
-        Object.entries(worker.attendance || {}).forEach(([date, status]) => {
-            if(date >= startKey && date <= endKey){
-                days += status === "worked" ? 1 : status === "half" ? 0.5 : 0;
-            }
-        });
-
-        const team = data.teams.find(t => t.id === worker.teamId);
-        const site = team
-            ? data.sites.find(s => s.id === team.siteId)
-            : null;
-
-        return {
-            name: worker.name,
-            team: team ? team.name : "Ekip yok",
-            site: site ? site.name : "Şantiye yok",
-            days: days
-        };
-    });
-
-    const teamTotals = Object.create(null);
-    const siteTotals = Object.create(null);
-
-    workerTotals.forEach(worker => {
-        if(!teamTotals[worker.team]){
-            teamTotals[worker.team] = 0;
-        }
-
-        if(!siteTotals[worker.site]){
-            siteTotals[worker.site] = 0;
-        }
-
-        teamTotals[worker.team] += worker.days;
-        siteTotals[worker.site] += worker.days;
-    });
-
-    const totalDays = workerTotals.reduce(
-        (sum, worker) => sum + worker.days, 0
-    );
-
-    const periodName = {
-        daily: "Günlük",
-        weekly: "Haftalık",
-        monthly: "Aylık"
-    };
-
-    let html = `
-        <h3>${periodName[type]} Raporu</h3>
-        <p>${startKey} - ${endKey}</p>
-
-        <h2>Toplam çalışma günü: ${totalDays}</h2>
-
-        <h3>Çalışan Raporu</h3>
-        <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;text-align:left">
-            <tr>
-                <th>Çalışan</th>
-                <th>Ekip</th>
-                <th>Şantiye</th>
-                <th>Gün</th>
-            </tr>
-    `;
-
-    workerTotals.forEach(worker => {
-        html += `
-            <tr>
-                <td>${escapeHtml(worker.name)}</td>
-                <td>${escapeHtml(worker.team)}</td>
-                <td>${escapeHtml(worker.site)}</td>
-                <td>${worker.days}</td>
-            </tr>
-        `;
-    });
-
-    html += `
-        </table>
-        </div>
-
-        <h3>Ekip Raporu</h3>
-        <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;text-align:left">
-            <tr>
-                <th>Ekip</th>
-                <th>Toplam gün</th>
-            </tr>
-    `;
-
-    Object.entries(teamTotals).forEach(([name, days]) => {
-        html += `<tr><td>${escapeHtml(name)}</td><td>${days}</td></tr>`;
-    });
-
-    html += `
-        </table>
-        </div>
-
-        <h3>Şantiye Raporu</h3>
-        <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;text-align:left">
-            <tr>
-                <th>Şantiye</th>
-                <th>Toplam gün</th>
-            </tr>
-    `;
-
-    Object.entries(siteTotals).forEach(([name, days]) => {
-        html += `<tr><td>${escapeHtml(name)}</td><td>${days}</td></tr>`;
-    });
-
-    html += `</table></div>
-        <div class="reportExportActions">
-            <button type="button" onclick="exportReportCSV()">📊 Excel / CSV Dışa Aktar</button>
-            <button type="button" onclick="printReportPDF()">📄 PDF / Yazdır</button>
-        </div>`;
-
-    content.innerHTML = html;
-}
 
 function loadData(){
 
@@ -361,6 +462,8 @@ function migrateData(){
         if(!worker || typeof worker !== "object") return;
         if(!worker.attendance || typeof worker.attendance !== "object" || Array.isArray(worker.attendance))
             worker.attendance = {};
+        if(!worker.overtime || typeof worker.overtime !== "object" || Array.isArray(worker.overtime))
+            worker.overtime = {};
     });
 
     const oldVersion = Number(data.schemaVersion) || 1;
@@ -408,9 +511,11 @@ function saveCompany(){
 
 /* MODAL */
 
-function openModal(type){
-    if(!checkCorporateFreeLimit(type)) return;
+let editingWorkerId = null;
 
+function openModal(type, editId){
+    editingWorkerId = type === "worker" && editId ? editId : null;
+    if(!editingWorkerId && !checkCorporateFreeLimit(type)) return;
     modalType=type;
 
     document
@@ -436,7 +541,7 @@ function openModal(type){
 
     input.value="";
     document.getElementById("nameField").style.display = type === "payment" ? "none" : "block";
-    if(type === "payment"){ document.getElementById("paymentAmount").value=""; document.getElementById("paymentNote").value=""; }
+    if(type === "payment"){ document.getElementById("paymentAmount").value=""; document.getElementById("paymentNote").value=""; document.getElementById("paymentDate").value=dateKeyOf(new Date()); document.getElementById("paymentType").value="wage"; }
 
 
     if(type==="site"){
@@ -494,8 +599,21 @@ data.sites.forEach(site => {
     document.getElementById(
         "workerWage"
     ).value = "";
-
+    document.getElementById("workerOvertimeRate").value = "";
     renderTeamSelect();
+    if(currentTeamId && data.teams.some(t => t.id === currentTeamId))
+        document.getElementById("workerTeam").value = currentTeamId;
+
+    const editing = editingWorkerId && data.workers.find(w => w.id === editingWorkerId);
+    if(editing){
+        title.textContent = "Çalışanı Düzenle";
+        input.value = editing.name || "";
+        document.getElementById("workerRole").value = editing.role || "";
+        document.getElementById("workerPhone").value = editing.phone || "";
+        document.getElementById("workerWage").value = editing.dailyWage || "";
+        document.getElementById("workerOvertimeRate").value = Number(editing.overtimeRate) > 0 ? editing.overtimeRate : "";
+        if(editing.teamId) document.getElementById("workerTeam").value = editing.teamId;
+    }
 
     }
 
@@ -586,7 +704,7 @@ function renderTeamSelect(){
 /* KAYDET */
 
 function saveModal(){
-    if(!checkCorporateFreeLimit(modalType)) return;
+    if(!(modalType === "worker" && editingWorkerId) && !checkCorporateFreeLimit(modalType)) return;
 
     const name =
         document
@@ -609,6 +727,8 @@ function saveModal(){
 
     const note =
         document.getElementById("paymentNote").value.trim();
+    const dateValue =
+        document.getElementById("paymentDate").value;
 
     if(!workerId){
         showAppNotice("Lütfen önce ödeme yapılacak çalışanı seçin.", {title: "Ödeme Bilgisi Eksik", type: "error"});
@@ -638,7 +758,7 @@ function saveModal(){
         note,
 
         date:
-        new Date().toISOString()
+        (/^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? new Date(dateFromKey(dateValue).setHours(12)) : new Date()).toISOString()
 
     });
 
@@ -721,8 +841,22 @@ if(modalType==="worker"){
         ) || 0;
 
 
-    if(!team){
+    if(!team || !data.teams.some(t => t.id === team)){
         showAppNotice("Önce bir ekip seçin.", {title: "Ekip Seçilmedi", type: "error"});
+        return;
+    }
+
+    const overtimeRate =
+        Math.max(0, Number(document.getElementById("workerOvertimeRate").value) || 0);
+
+    const existing = editingWorkerId && data.workers.find(w => w.id === editingWorkerId);
+    if(existing){
+        Object.assign(existing, { name, role, phone, dailyWage: wage, overtimeRate, teamId: team });
+        editingWorkerId = null;
+        saveData();
+        closeModal();
+        render();
+        if(currentTeamId) renderTeamDetail();
         return;
     }
 
@@ -740,23 +874,18 @@ if(modalType==="worker"){
 
         dailyWage:wage,
 
+        overtimeRate:overtimeRate,
+
         teamId:team,
 
         status:"worked",
-
         attendance:{}
-
     });
-
 }
-
-
     saveData();
-
     closeModal();
-
     render();
-
+    if(currentTeamId) renderTeamDetail();
 }
 
 
@@ -952,18 +1081,8 @@ function moneyTL(value) {
 }
 
 function getWorkerPaymentSummary(worker) {
-    let earnedDays = 0;
-    Object.values(worker.attendance || {}).forEach(status => {
-        if (status === "worked") earnedDays += 1;
-        else if (status === "half") earnedDays += 0.5;
-    });
-
-    const earned = earnedDays * (Number(worker.dailyWage) || 0);
-    const paid = (data.payments || [])
-        .filter(payment => payment.workerId === worker.id)
-        .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
-
-    return { earnedDays, earned, paid, remaining: earned - paid };
+    const s = workerPeriodSummary(worker, "", "");
+    return { earnedDays: s.days, overtimeHours: s.overtimeHours, earned: s.earned, paid: s.paid, remaining: s.remaining };
 }
 
 function showPaymentHistory(mode) {
@@ -990,7 +1109,7 @@ function renderPaymentHistory() {
         const payments = [...(data.payments || [])].sort((a, b) =>
             new Date(b.date || 0) - new Date(a.date || 0)
         );
-        const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const totalPaid = payments.filter(isPaidPayment).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
         let html = `<div class="paymentSummary"><span>Toplam yapılan ödeme</span><strong>${moneyTL(totalPaid)}</strong></div>`;
         if (!payments.length) {
             html += `<div class="empty"><div class="emptyIcon">💸</div>Henüz ödeme kaydı bulunmuyor.</div>`;
@@ -999,14 +1118,16 @@ function renderPaymentHistory() {
             payments.forEach(payment => {
                 const worker = data.workers.find(w => w.id === payment.workerId);
                 const date = payment.date ? new Date(payment.date).toLocaleDateString("tr-TR") : "Tarih yok";
-                const type = payment.type === "advance" ? "Avans" : "Maaş / Yevmiye";
+                const type = PAYMENT_TYPE_LABELS[payment.type] || PAYMENT_TYPE_LABELS.wage;
+                const sign = payment.type === "deduction" ? "−" : payment.type === "bonus" ? "+" : "";
                 html += `<article class="paymentRow">
                     <div class="paymentRowMain">
                         <strong>${escapePaymentText(worker ? worker.name : "Silinmiş çalışan")}</strong>
                         <span>${type} · ${date}</span>
                         ${payment.note ? `<small>${escapePaymentText(payment.note)}</small>` : ""}
                     </div>
-                    <b>${moneyTL(payment.amount)}</b>
+                    <b class="${payment.type === "deduction" ? "paymentMinus" : payment.type === "bonus" ? "paymentPlus" : ""}">${sign}${moneyTL(payment.amount)}</b>
+                    <button type="button" class="paymentDelete" onclick="deletePayment('${payment.id}')" aria-label="Ödemeyi sil">🗑️</button>
                 </article>`;
             });
             html += `</div>`;
@@ -1751,9 +1872,9 @@ function renderTeamDetail(){
 
                     <div class="workerName">
 
-                        ${escapeHtml(worker.name)}
+                        <span>${escapeHtml(worker.name)}</span>
                         ${status ? "" : '<span class="unmarkedTag">İşaretlenmedi</span>'}
-
+                        <button type="button" class="workerEdit" onclick="openModal('worker','${worker.id}')" aria-label="${escapeHtml(worker.name)} düzenle">✏️</button>
                     </div>
 
 
@@ -1841,11 +1962,16 @@ function renderTeamDetail(){
                         )">
 
                             ½ Gün
-
                         </button>
-
-
                     </div>
+                    <label class="overtimeInput">
+                        Fazla mesai
+                        <input type="number" inputmode="decimal" min="0" max="24" step="0.5"
+                            value="${(worker.overtime && worker.overtime[getTeamDateKey()]) || ""}"
+                            placeholder="0"
+                            onchange="setWorkerOvertime('${worker.id}', this.value)">
+                        saat
+                    </label>
 
                 </div>
 
@@ -1947,6 +2073,7 @@ function backupData() {
   link.remove();
 
   URL.revokeObjectURL(url);
+  if (window.PuantajBackup) window.PuantajBackup.markDone();
   showAppNotice("Yedek dosyanız başarıyla indirildi.", { title: "Yedekleme Tamamlandı" });
 }
 
@@ -2026,7 +2153,63 @@ function restoreMergedData(restored) {
 }
 
 
-loadData();
+/* FAZLA MESAİ */
 
+function setWorkerOvertime(workerId, value){
+    const worker = data.workers.find(w => w.id === workerId);
+    if(!worker) return;
+    if(!worker.overtime || typeof worker.overtime !== "object") worker.overtime = {};
+    const key = getTeamDateKey();
+    const hours = Math.min(24, Math.max(0, Number(String(value).replace(",", ".")) || 0));
+    if(hours > 0) worker.overtime[key] = hours;
+    else delete worker.overtime[key];
+    saveData();
+}
+
+
+/* ÖNCEKİ GÜNÜ KOPYALA */
+
+function copyPreviousDay(){
+    const current = new Date(teamDate);
+    const prev = new Date(current); prev.setDate(current.getDate() - 1);
+    const key = dateKeyOf(current), prevKey = dateKeyOf(prev);
+    let copied = 0;
+    data.workers.filter(w => w.teamId === currentTeamId).forEach(worker => {
+        if(!worker.attendance) worker.attendance = {};
+        const prevStatus = worker.attendance[prevKey];
+        if(prevStatus && !worker.attendance[key]){
+            worker.attendance[key] = prevStatus;
+            copied++;
+        }
+    });
+    if(!copied){
+        showAppNotice("Önceki günde kopyalanacak işaret yok ya da bu gün zaten işaretlenmiş.", { title: "Kopyalanacak Kayıt Yok" });
+        return;
+    }
+    saveData();
+    renderTeamDetail();
+}
+
+
+/* ÖDEME SİL */
+
+function deletePayment(paymentId){
+    const payment = (data.payments || []).find(p => p.id === paymentId);
+    if(!payment) return;
+    const worker = data.workers.find(w => w.id === payment.workerId);
+    showAppNotice(`${worker ? worker.name + " için " : ""}${moneyTL(payment.amount)} tutarındaki kayıt silinsin mi?`, {
+        title: "Ödeme Kaydını Sil",
+        type: "confirm",
+        okText: "Sil",
+        onOk: () => {
+            data.payments = data.payments.filter(p => p.id !== paymentId);
+            saveData();
+            render();
+        }
+    });
+}
+
+
+loadData();
 render();
 
