@@ -1,25 +1,19 @@
-Puantaj 1.1.0 - tarayıcı testleri (Chromium, 420 px genişlik)
+Puantaj 1.1.0 - otomatik tarayıcı testleri
 
-Veri uyumluluğu
-PASS Eski sürüm kurumsal veri açılıyor, kayıt kaybı yok, schemaVersion=2 ve overtime alanı ekleniyor
-PASS Eski bireysel veri açılıyor, bozuk (null) kayıt atlanıyor, ay verileri korunuyor
-PASS Yeniden açılışta mesai, ödeme ve mesai ücreti korunuyor
+Testler tests/ klasöründedir ve GitHub Actions'ta her gönderimde ("Testler" iş akışı)
+ve her Android derlemesinden önce çalışır. Testler geçmezse APK/AAB üretilmez.
 
-Kurumsal
-PASS İşaretlenmemiş gün "İşaretlenmedi", Çalıştı sayısına eklenmiyor; "Bugün çalışan" yalnızca işaretlileri sayıyor
-PASS "Hepsini Çalıştı Yap" ve "Önceki Günü Kopyala" yalnızca işaretlenmemişleri dolduruyor (Gelmedi korunuyor)
-PASS Aynı duruma tekrar dokunmak işareti kaldırıyor; yarım gün Çalıştı sayısında
-PASS Çalışan düzenleme: alanlar dolu açılıyor, kayıt güncelleniyor, yeni çalışan eklenmiyor
-PASS Fazla mesai girişi kaydediliyor; hak ediş = gün × yevmiye + mesai × ücret + prim − kesinti (3950 TL beklenen = hesaplanan)
-PASS Ödeme tarihi, prim ve kesinti; ödeme silme onaylı
-PASS Rapor: bu ay / geçen ay doğru dönem ve tutarlar; tarih aralığı varsayılanı ay başı - bugün
-PASS CSV PRO değilken PRO penceresini açıyor; PRO iken toplam satırlı CSV üretiyor
+Elle çalıştırmak için:
+  cd tests
+  npm install
+  npx playwright install chromium
+  npm test
 
-Bireysel
-PASS Aylık CSV ve PDF (PRO değilken PRO penceresi)
-PASS Yedek hatırlatması görünür, "Yedek Al" yedeği indirir ve uyarıyı kaldırır, Android kaydetme geri çağrısı yedeği işaretler
-PASS Veri yokken hatırlatma çıkmıyor
+Kapsam (19 test):
+- kurumsal.test.js: eski veriden geçiş, işaretlenmemiş gün, toplu işaretleme, önceki günü kopyalama,
+  çalışan düzenleme, fazla mesai / prim / kesinti hesabı, ücretsiz sürüm sınırı, dönem raporları,
+  CSV (PRO), ödeme silme, yedekten birleştirerek geri yükleme
+- bireysel.test.js: eski veriden geçiş, aylık CSV/PDF (PRO), yedek hatırlatması, Android kaydetme geri çağrısı
+- sayfalar.test.js: tüm sayfalar hatasız açılıyor, tüm onclick işleyicileri tanımlı
 
-PASS Sayfa hatası yok
-
-Fiziksel Android cihaz testi yapılmadı.
+Son yerel çalıştırma: 19/19 geçti. Fiziksel Android cihaz testi yapılmadı.
