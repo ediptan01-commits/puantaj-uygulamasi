@@ -108,6 +108,7 @@ jobs:
           cp onboarding.css android/app/src/main/assets/
           cp onboarding.js android/app/src/main/assets/
           cp backup-reminder.js android/app/src/main/assets/
+          cp puantaj-common.js android/app/src/main/assets/
 
           cp assets/icon_puantaj.webp \
             android/app/src/main/res/drawable/icon_puantaj.webp
@@ -179,8 +180,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 23
-                  versionName "1.1.0"
+                  versionCode 24
+                  versionName "1.2.0"
               }
 
               signingConfigs {
@@ -248,6 +249,8 @@ jobs:
                   android:name="com.android.vending.BILLING" />
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
               <application
                   android:allowBackup="true"
@@ -273,6 +276,15 @@ jobs:
                       </intent-filter>
 
                   </activity>
+
+                  <receiver
+                      android:name=".MainActivity$ReminderReceiver"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                  </receiver>
               </application>
           </manifest>
           EOF
@@ -329,7 +341,7 @@ jobs:
           TMP=$(mktemp -d)
           unzip -q -o "$APK" 'classes*.dex' -d "$TMP"
           # JS'nin cagirdigi metot adlari release APK'da aynen bulunmali.
-          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction"
+          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction saveBase64 shareText setDailyReminder markEntryDone"
           for dex in "$TMP"/classes*.dex; do "$DEXDUMP" "$dex"; done > "$TMP/dump.txt"
           missing=0
           for m in $METHODS; do
@@ -364,7 +376,7 @@ jobs:
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.1.0
+          name: puantaj-android-v1.2.0
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -380,7 +392,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.1.0"
+          TAG="v1.2.0"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
@@ -407,7 +419,7 @@ jobs:
 
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Puantaj 1.1.0 - Fazla mesai ve donem raporlari" \
+              --title "Puantaj 1.2.0 - Excel, antetli PDF, ay kapatma, hatirlatma" \
               --generate-notes \
               "${FILES[@]}"
           fi

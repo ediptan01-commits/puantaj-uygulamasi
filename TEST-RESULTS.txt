@@ -1,4 +1,4 @@
-Puantaj 1.1.0 - otomatik tarayıcı testleri
+Puantaj 1.2.0 - otomatik tarayıcı testleri
 
 Testler tests/ klasöründedir ve GitHub Actions'ta her gönderimde ("Testler" iş akışı)
 ve her Android derlemesinden önce çalışır. Testler geçmezse APK/AAB üretilmez.
@@ -9,11 +9,11 @@ Elle çalıştırmak için:
   npx playwright install chromium
   npm test
 
-Kapsam (19 test):
+Kapsam (25 test):
 - kurumsal.test.js: eski veriden geçiş, işaretlenmemiş gün, toplu işaretleme, önceki günü kopyalama,
   çalışan düzenleme, fazla mesai / prim / kesinti hesabı, ücretsiz sürüm sınırı, dönem raporları,
-  CSV (PRO), ödeme silme, yedekten birleştirerek geri yükleme
-- bireysel.test.js: eski veriden geçiş, aylık CSV/PDF (PRO), yedek hatırlatması, Android kaydetme geri çağrısı
+  gerçek .xlsx (PRO), Pazar/tatil çarpanı, ay kapatma, WhatsApp dökümü, antetli PDF, ödeme silme, yedekten birleştirerek geri yükleme
+- bireysel.test.js: eski veriden geçiş, aylık Excel/PDF (PRO), tatil çarpanı ve ayarlar, ay kapatma ve döküm paylaşma, yedek hatırlatması, Android kaydetme geri çağrısı
 - sayfalar.test.js: tüm sayfalar hatasız açılıyor, tüm onclick işleyicileri tanımlı
 
-Son yerel çalıştırma: 19/19 geçti. Fiziksel Android cihaz testi yapılmadı.
+Son yerel çalıştırma: 25/25 geçti. Android derlemesinde release APK emülatörde açılış testinden geçer. Fiziksel Android cihaz testi yapılmadı.

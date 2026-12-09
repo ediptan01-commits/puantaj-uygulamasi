@@ -1,8 +1,17 @@
 package com.ediptan.kurumsalpuantaj;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
@@ -18,7 +27,9 @@ import com.google.android.ump.*;
 import android.widget.Toast;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.Locale;
 import com.android.billingclient.api.*;
 
 /** Offline WebView host with Google Play subscription billing. */
@@ -46,7 +57,7 @@ public class MainActivity extends Activity {
     private WebView printView;
     private FrameLayout root;
     private ValueCallback<Uri[]> fileCallback;
-    private String pendingText;
+    private byte[] pendingBytes;
     private String pendingName;
     private static final int OPEN_FILE = 21, SAVE_FILE = 22;
 
@@ -366,14 +377,51 @@ private void setupBilling() {
     }
     private final class NativeFiles {
         @JavascriptInterface public void saveText(String name,String mime,String text) {
+            startSave(name, mime, text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8));
+        }
+        @JavascriptInterface public void saveBase64(String name,String mime,String base64) {
+            byte[] bytes;
+            try { bytes = android.util.Base64.decode(base64 == null ? "" : base64, android.util.Base64.DEFAULT); }
+            catch (Exception error) { runOnUiThread(() -> notice("Dosya hazırlanamadı.")); return; }
+            startSave(name, mime, bytes);
+        }
+        @JavascriptInterface public void shareText(String title, String text) {
             runOnUiThread(() -> {
-                if(pendingText != null){ notice("Lütfen açık kaydetme işlemini tamamlayın."); return; }
-                pendingText=text;
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, title == null ? "Puantaj" : title);
+                    send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+                    startActivity(Intent.createChooser(send, "Paylaş"));
+                } catch (Exception error) { notice("Paylaşma ekranı açılamadı."); }
+            });
+        }
+        @JavascriptInterface public void setDailyReminder(boolean enabled, int hour, int minute) {
+            runOnUiThread(() -> {
+                try {
+                    reminderPrefs(MainActivity.this).edit().putBoolean("enabled", enabled)
+                        .putInt("hour", Math.max(0, Math.min(23, hour))).putInt("minute", Math.max(0, Math.min(59, minute))).apply();
+                    scheduleReminder(MainActivity.this);
+                    if (enabled && Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFY_PERMISSION);
+                    notice(enabled ? "Günlük hatırlatma açıldı." : "Günlük hatırlatma kapatıldı.");
+                } catch (Exception error) { notice("Hatırlatma ayarlanamadı."); }
+            });
+        }
+        @JavascriptInterface public void markEntryDone(String dateKey) {
+            try { reminderPrefs(MainActivity.this).edit().putString("lastEntry", dateKey == null ? "" : dateKey).apply(); }
+            catch (Exception ignored) { }
+        }
+        private void startSave(String name, String mime, byte[] bytes) {
+            runOnUiThread(() -> {
+                if(pendingBytes != null){ notice("Lütfen açık kaydetme işlemini tamamlayın."); return; }
+                pendingBytes=bytes;
                 pendingName=name;
                 Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(mime).putExtra(Intent.EXTRA_TITLE,name.replaceAll("[/\\\\]","_"));
                 try { startActivityForResult(intent,SAVE_FILE); }
-                catch(Exception error){ pendingText=null; pendingName=null; notice("Kaydetme ekranı açılamadı."); }
+                catch(Exception error){ pendingBytes=null; pendingName=null; notice("Kaydetme ekranı açılamadı."); }
             });
         }
         @JavascriptInterface public void printHtml(String html) {
@@ -402,13 +450,13 @@ private void setupBilling() {
             fileCallback=null;
         }
         if(request==SAVE_FILE){
-            String text=pendingText; pendingText=null;
+            byte[] bytes=pendingBytes; pendingBytes=null;
             String savedName=pendingName; pendingName=null;
             if(result!=RESULT_OK || intent==null || intent.getData()==null){ notice("Kaydetme iptal edildi."); return; }
-            if(text==null){ notice("Kaydetme kesildi. Lütfen yeniden yedek alın."); return; }
+            if(bytes==null){ notice("Kaydetme kesildi. Lütfen yeniden deneyin."); return; }
             try(OutputStream stream=getContentResolver().openOutputStream(intent.getData())){
                 if(stream==null) throw new java.io.IOException();
-                stream.write(text.getBytes(StandardCharsets.UTF_8));
+                stream.write(bytes);
                 notice("Dosya kaydedildi.");
                 runJs("window.onNativeFileSaved && window.onNativeFileSaved(" + org.json.JSONObject.quote(savedName == null ? "" : savedName) + ")");
             } catch(Exception error){ notice("Dosya kaydedilemedi. Lütfen tekrar deneyin."); }
@@ -427,5 +475,78 @@ private void setupBilling() {
         if(webView!=null){root.removeView(webView);webView.destroy();}
         super.onDestroy();
     }
-}
 
+    /* ---------- Günlük hatırlatma ---------- */
+    private static final int NOTIFY_PERMISSION = 7301;
+    private static final String REMINDER_CHANNEL = "puantaj_reminder";
+
+    static SharedPreferences reminderPrefs(Context context) {
+        return context.getSharedPreferences("puantaj_reminder", Context.MODE_PRIVATE);
+    }
+
+    static String todayKey() {
+        Calendar c = Calendar.getInstance();
+        return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    static PendingIntent reminderIntent(Context context) {
+        Intent intent = new Intent(context, ReminderReceiver.class).setAction("com.ediptan.kurumsalpuantaj.REMINDER");
+        return PendingIntent.getBroadcast(context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Ayar açıksa her gün seçilen saatte (yaklaşık) alarm kurar; kapalıysa kaldırır. Tam zamanlı alarm izni gerekmez. */
+    static void scheduleReminder(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        PendingIntent pi = reminderIntent(context);
+        alarms.cancel(pi);
+        SharedPreferences prefs = reminderPrefs(context);
+        if (!prefs.getBoolean("enabled", false)) return;
+        Calendar next = Calendar.getInstance();
+        next.set(Calendar.HOUR_OF_DAY, prefs.getInt("hour", 18));
+        next.set(Calendar.MINUTE, prefs.getInt("minute", 0));
+        next.set(Calendar.SECOND, 0);
+        next.set(Calendar.MILLISECOND, 0);
+        if (next.getTimeInMillis() <= System.currentTimeMillis()) next.add(Calendar.DAY_OF_MONTH, 1);
+        alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pi);
+    }
+
+    static void showReminder(Context context) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        if (Build.VERSION.SDK_INT >= 33
+            && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(REMINDER_CHANNEL, "Günlük puantaj hatırlatması", NotificationManager.IMPORTANCE_DEFAULT);
+            manager.createNotificationChannel(channel);
+        }
+        Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent content = PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        android.app.Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new android.app.Notification.Builder(context, REMINDER_CHANNEL)
+            : new android.app.Notification.Builder(context);
+        builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("Puantaj")
+            .setContentText("Bugünün puantajını henüz girmediniz.")
+            .setContentIntent(content)
+            .setAutoCancel(true);
+        manager.notify(73, builder.build());
+    }
+
+    /** Hatırlatma alarmı ve telefon yeniden başladığında alarmı yeniden kurma. */
+    public static class ReminderReceiver extends BroadcastReceiver {
+        @Override public void onReceive(Context context, Intent intent) {
+            try {
+                String action = intent == null ? null : intent.getAction();
+                if (Intent.ACTION_BOOT_COMPLETED.equals(action) || "android.intent.action.MY_PACKAGE_REPLACED".equals(action)) {
+                    scheduleReminder(context);
+                    return;
+                }
+                SharedPreferences prefs = reminderPrefs(context);
+                if (!prefs.getBoolean("enabled", false)) return;
+                if (todayKey().equals(prefs.getString("lastEntry", ""))) return;
+                showReminder(context);
+            } catch (Exception ignored) { }
+        }
+    }
+}

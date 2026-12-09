@@ -1,7 +1,7 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const { openPage, closeBrowser } = require("./helpers");
+const { openPage, closeBrowser, readXlsx } = require("./helpers");
 
 after(closeBrowser);
 
@@ -24,21 +24,56 @@ test("eski bireysel veri açılır, bozuk kayıt atlanır, açılış reklam say
   function monthKeyOf() { return monthKey; }
 });
 
-test("aylık rapor PRO ister; CSV ve PDF doğru tutarları içerir", async () => {
+test("aylık rapor PRO ister; Excel ve PDF doğru tutarları içerir", async () => {
   const { page, context, errors } = await openPage("bireysel.html", { puantajEmployees: employees() });
   await page.evaluate(() => exportIndividualCSV());
   assert.equal(await page.evaluate(() => document.getElementById("individualProModal").classList.contains("show")), true);
 
   await page.evaluate(() => { closeIndividualPro(); localStorage.setItem("kurumsalPuantajPro", "1"); });
   const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => exportIndividualCSV())]);
-  const csv = fs.readFileSync(await download.path(), "utf8");
-  assert.match(csv, /"Hak edilen \(TL\)";"2250"/);
-  assert.match(csv, /"Kalan \(TL\)";"1250"/);
-  assert.match(csv, /"Toplam saat";"12"/);
+  assert.match(download.suggestedFilename(), /\.xlsx$/);
+  const rows = readXlsx(fs.readFileSync(await download.path())).rows(1);
+  const val = label => (rows.find(r => r[0] === label) || [])[1];
+  assert.equal(val("Hak edilen"), 2250);
+  assert.equal(val("Kalan"), 1250);
+  assert.equal(val("Toplam saat"), 12);
+  assert.ok(rows.flat().includes("Kalıp"));
 
   const [popup] = await Promise.all([page.waitForEvent("popup"), page.evaluate(() => printIndividualPDF())]);
   await popup.waitForLoadState();
   assert.match(await popup.content(), /Kalıp/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("tatil çarpanı hak edişe yansır, ayarlar kaydedilir", async () => {
+  const { page, context, errors } = await openPage("bireysel.html", { puantajEmployees: employees() });
+  await page.evaluate(() => openIndividualSettings());
+  await page.fill("#indHolidayMult", "2");
+  await page.fill("#indExtraHolidays", monthKeyStr() + "-01");
+  await page.evaluate(() => saveIndividualSettings());
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("puantajIndividualSettings")));
+  assert.equal(saved.holidayMultiplier, 2);
+  // 1. gün tatil ×2 + yarım gün = 2,5 birim × 1500
+  assert.equal(await page.evaluate(() => buildIndividualReport().earned), 3750);
+  assert.deepEqual(errors, []);
+  await context.close();
+  function monthKeyStr() { return monthKey; }
+});
+
+test("kapatılan ay değiştirilemez; döküm paylaşılır", async () => {
+  const { page, context, errors } = await openPage("bireysel.html", { puantajEmployees: employees() });
+  await page.evaluate(() => toggleIndividualMonthClosed());
+  await page.click("#confirmActionButton");
+  assert.equal(await page.evaluate(() => getMonthData().closed), true);
+  await page.evaluate(() => openDayModal(5));
+  assert.equal(await page.evaluate(() => document.getElementById("dayModal").classList.contains("show")), false);
+
+  await page.evaluate(() => { window.PuantajNative = { shareText: (title, text) => { window.__shared = { title, text }; } }; });
+  await page.evaluate(() => shareIndividualStatement());
+  const shared = await page.evaluate(() => window.__shared);
+  assert.match(shared.text, /\*Mehmet - /);
+  assert.match(shared.text, /Kalan/);
   assert.deepEqual(errors, []);
   await context.close();
 });
