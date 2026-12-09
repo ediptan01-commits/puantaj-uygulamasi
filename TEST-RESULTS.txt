@@ -1,4 +1,4 @@
-Puantaj 1.2.1 - otomatik tarayıcı testleri
+Puantaj 1.2.2 - otomatik tarayıcı testleri
 
 Testler tests/ klasöründedir ve GitHub Actions'ta her gönderimde ("Testler" iş akışı)
 ve her Android derlemesinden önce çalışır. Testler geçmezse APK/AAB üretilmez.

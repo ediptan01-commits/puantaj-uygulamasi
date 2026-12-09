@@ -1,3 +1,14 @@
+Puantaj 1.2.2 (26)
+
+Kod olarak 1.2.1 (25) ile aynıdır; Play Console'da taslakta kalan 25 yerine yeniden yüklemek için sürüm kodu yükseltildi.
+1.0.18'den (19) sonra yayınlanan ilk sürüm olduğu için Play metni 1.2.0 ve 1.2.1 yeniliklerini birlikte içerir.
+
+Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 281 karakter):
+
+Yeni: Hesap dökümünü WhatsApp ile gönderme, gerçek Excel (.xlsx) çıktı, logolu antetli PDF ve imza alanları, ay kapatma, Pazar ve resmi tatil için yevmiye çarpanı, günlük puantaj hatırlatma bildirimi (durum bilgisiyle). Resmi tatiller takvimde işaretli. Uygulama boyutu küçültüldü.
+
+----- Önceki sürüm -----
+
 Puantaj 1.2.1 (25)
 
 Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 182 karakter):
