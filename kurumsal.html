@@ -577,6 +577,7 @@
             <label class="checkRow"><input id="settingsReminderOn" type="checkbox"> O gün puantaj girilmediyse bildirim gönder</label>
             <label for="settingsReminderTime">Saat</label>
             <input id="settingsReminderTime" type="time" value="18:00">
+            <button type="button" class="logoBtn" onclick="if(!PuantajCommon.testReminder()) showAppNotice('Bildirim yalnızca Android uygulamasında çalışır.', { title: 'Hatırlatma' })">🔔 Deneme bildirimi gönder</button>
             <p class="settingsDescription" id="settingsReminderNote">Bildirim yalnızca Android uygulamasında çalışır.</p>
         </div>
         <div class="settingsSection">

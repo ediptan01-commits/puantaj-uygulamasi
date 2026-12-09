@@ -219,6 +219,18 @@ test("hesap dökümü uygulamada paylaşma köprüsüne gider", async () => {
   await context.close();
 });
 
+test("hatırlatma: açılış ve ayar kaydı 'bugün girildi' sayılmaz, bugünün işareti sayılır", async () => {
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
+  await page.evaluate(() => { window.__marked = []; window.PuantajNative = { markEntryDone: k => window.__marked.push(k) }; });
+  await page.evaluate(() => saveData());
+  assert.deepEqual(await page.evaluate(() => window.__marked), []);
+  await page.evaluate(() => openTeam("t1"));
+  await page.evaluate(() => setWorkerStatus("w3", "worked"));
+  assert.deepEqual(await page.evaluate(() => window.__marked), [today]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("antetli PDF: logo, firma ve imza alanları", async () => {
   const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const { page, context } = await openPage("kurumsal.html", {

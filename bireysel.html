@@ -1555,6 +1555,7 @@ class="modal">
         <label class="settingCheck"><input id="indReminderOn" type="checkbox"> O gün puantaj girilmediyse bildirim gönder</label>
         <label class="settingLabel" for="indReminderTime">Saat</label>
         <input id="indReminderTime" class="employeeInput" type="time" value="18:00">
+        <button class="cancelButton" type="button" onclick="if(!PuantajCommon.testReminder()) showToast('Bildirim yalnızca Android uygulamasında çalışır.')">🔔 Deneme bildirimi gönder</button>
         <div class="modalButtons">
             <button class="cancelButton" onclick="closeIndividualSettings()">İptal</button>
             <button class="saveEmployeeButton" onclick="saveIndividualSettings()">Kaydet</button>
@@ -1676,7 +1677,6 @@ function saveData(countAsAction = true){
     localStorage.setItem("puantajEmployees", JSON.stringify(employees));
     localStorage.setItem("puantajIndividualSites", JSON.stringify(sites));
     if (countAsAction && window.PuantajAds) window.PuantajAds.completedPuantajAction();
-    if (countAsAction) PuantajCommon.markEntryToday();
 }
 
 
@@ -2325,6 +2325,7 @@ function setDayStatusFromModal(next){
         };
     }
     saveData();
+    PuantajCommon.markEntryToday(fullDateKey(key));
     renderCalendar();
     document.getElementById("dayNoteInput").value = (data.days[key] && data.days[key].note) || "";
 }

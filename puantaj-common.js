@@ -243,11 +243,22 @@
     return native;
   }
 
-  /** Bugün kayıt girildiğini Android'e bildirir; o gün hatırlatma gösterilmez. */
-  function markEntryToday() {
+  /** Bugünün puantajı girildiğini Android'e bildirir; o gün hatırlatma gösterilmez.
+   *  editedKey verilirse yalnızca bugünün kaydı değiştiyse sayılır. */
+  function markEntryToday(editedKey) {
+    if (editedKey && editedKey !== dateKey(new Date())) return;
     if (window.PuantajNative && typeof window.PuantajNative.markEntryDone === "function") {
       try { window.PuantajNative.markEntryDone(dateKey(new Date())); } catch (e) { /* yok say */ }
     }
+  }
+
+  /** Deneme bildirimi: izin ve kanal ayarını hemen kontrol etmeyi sağlar. */
+  function testReminder() {
+    if (window.PuantajNative && typeof window.PuantajNative.testReminder === "function") {
+      window.PuantajNative.testReminder();
+      return true;
+    }
+    return false;
   }
 
   window.PuantajCommon = {
@@ -255,6 +266,6 @@
     holidayName, isSunday, parseExtraHolidays, normalizePayRules, dayMultiplier,
     buildXlsx, saveXlsx, saveBytes, bytesToBase64, XLSX_MIME,
     shareText,
-    getReminder, setReminder, markEntryToday
+    getReminder, setReminder, markEntryToday, testReminder
   };
 })();

@@ -536,7 +536,6 @@ function saveData(){
 
     );
     if (window.PuantajAds) window.PuantajAds.completedPuantajAction();
-    PuantajCommon.markEntryToday();
 }
 
 
@@ -1706,6 +1705,7 @@ function setWorkerStatus(
 
 
     saveData();
+    PuantajCommon.markEntryToday(dateKey);
 
     renderTeamDetail();
 
@@ -1731,6 +1731,7 @@ function markUnmarkedWorked(){
     if(changed === 0) return;
 
     saveData();
+    PuantajCommon.markEntryToday(dateKey);
     renderTeamDetail();
 
 }
@@ -2243,6 +2244,7 @@ function setWorkerOvertime(workerId, value){
     if(hours > 0) worker.overtime[key] = hours;
     else delete worker.overtime[key];
     saveData();
+    PuantajCommon.markEntryToday(key);
 }
 
 
@@ -2267,6 +2269,7 @@ function copyPreviousDay(){
         return;
     }
     saveData();
+    PuantajCommon.markEntryToday(key);
     renderTeamDetail();
 }
 

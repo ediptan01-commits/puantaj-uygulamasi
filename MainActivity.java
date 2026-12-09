@@ -405,8 +405,31 @@ private void setupBilling() {
                     if (enabled && Build.VERSION.SDK_INT >= 33
                         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFY_PERMISSION);
+                    else if (enabled && !notificationsAllowed(MainActivity.this)) {
+                        notice("Bildirimler kapalı. Açılan ekrandan Puantaj bildirimlerini açın.");
+                        openNotificationSettings();
+                        return;
+                    }
                     notice(enabled ? "Günlük hatırlatma açıldı." : "Günlük hatırlatma kapatıldı.");
                 } catch (Exception error) { notice("Hatırlatma ayarlanamadı."); }
+            });
+        }
+        @JavascriptInterface public void testReminder() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFY_PERMISSION);
+                        notice("Bildirim izni verin, sonra tekrar deneyin. İzin penceresi çıkmazsa telefon ayarlarından açın.");
+                        return;
+                    }
+                    if (!notificationsAllowed(MainActivity.this)) {
+                        notice("Bildirimler kapalı. Açılan ekrandan Puantaj bildirimlerini açın.");
+                        openNotificationSettings();
+                        return;
+                    }
+                    showReminder(MainActivity.this, "Deneme: hatırlatma bildirimi çalışıyor.");
+                } catch (Exception error) { notice("Deneme bildirimi gösterilemedi."); }
             });
         }
         @JavascriptInterface public void markEntryDone(String dateKey) {
@@ -495,6 +518,30 @@ private void setupBilling() {
     }
 
     /** Ayar açıksa her gün seçilen saatte (yaklaşık) alarm kurar; kapalıysa kaldırır. Tam zamanlı alarm izni gerekmez. */
+    static boolean notificationsAllowed(Context context) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = manager.getNotificationChannel(REMINDER_CHANNEL);
+            if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return true;
+    }
+
+    void openNotificationSettings() {
+        try {
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= 26) {
+                intent = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            } else {
+                intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            }
+            startActivity(intent);
+        } catch (Exception ignored) { }
+    }
+
     static void scheduleReminder(Context context) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
@@ -508,10 +555,12 @@ private void setupBilling() {
         next.set(Calendar.SECOND, 0);
         next.set(Calendar.MILLISECOND, 0);
         if (next.getTimeInMillis() <= System.currentTimeMillis()) next.add(Calendar.DAY_OF_MONTH, 1);
-        alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pi);
+        // Tek seferlik, uyku modunda da çalışan alarm; çaldığında ertesi gün için yeniden kurulur.
+        // (Tekrarlayan "inexact" alarm saatlerce gecikebiliyordu.)
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
     }
 
-    static void showReminder(Context context) {
+    static void showReminder(Context context, String text) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= 33
@@ -527,7 +576,8 @@ private void setupBilling() {
             : new android.app.Notification.Builder(context);
         builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("Puantaj")
-            .setContentText("Bugünün puantajını henüz girmediniz.")
+            .setContentText(text)
+            .setStyle(new android.app.Notification.BigTextStyle().bigText(text))
             .setContentIntent(content)
             .setAutoCancel(true);
         manager.notify(73, builder.build());
@@ -544,8 +594,9 @@ private void setupBilling() {
                 }
                 SharedPreferences prefs = reminderPrefs(context);
                 if (!prefs.getBoolean("enabled", false)) return;
+                scheduleReminder(context); // yarın için
                 if (todayKey().equals(prefs.getString("lastEntry", ""))) return;
-                showReminder(context);
+                showReminder(context, "Bugünün puantajını henüz girmediniz.");
             } catch (Exception ignored) { }
         }
     }

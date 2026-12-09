@@ -341,7 +341,7 @@ jobs:
           TMP=$(mktemp -d)
           unzip -q -o "$APK" 'classes*.dex' -d "$TMP"
           # JS'nin cagirdigi metot adlari release APK'da aynen bulunmali.
-          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction saveBase64 shareText setDailyReminder markEntryDone"
+          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction saveBase64 shareText setDailyReminder markEntryDone testReminder"
           for dex in "$TMP"/classes*.dex; do "$DEXDUMP" "$dex"; done > "$TMP/dump.txt"
           missing=0
           for m in $METHODS; do
