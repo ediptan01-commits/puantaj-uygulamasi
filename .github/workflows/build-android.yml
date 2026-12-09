@@ -4,11 +4,6 @@ name: Puantaj - Bireysel ve Kurumsal APK ve AAB
 
 on:
   workflow_dispatch:
-    inputs:
-      r8:
-        description: "Deneme: R8 kod küçültmeyi aç (yalnızca elle başlatılan derlemelerde)"
-        type: boolean
-        default: false
   push:
     branches:
       - main
@@ -180,8 +175,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 24
-                  versionName "1.2.0"
+                  versionCode 25
+                  versionName "1.2.1"
               }
 
               signingConfigs {
@@ -199,9 +194,10 @@ jobs:
                   }
 
                   release {
-                      // R8 1.1.0 (22) sürümünde telefonda çökmeye yol açtı; sebebi bulunana kadar kapalı.
-                      minifyEnabled false
-                      shrinkResources false
+                      // R8 açık (1.2.1). 22 numaralı derlemedeki açılış çökmesi WorkManager/Room kurallarıyla
+                      // giderildi (proguard-rules.pro); her derlemede emülatör açılış testi yapılır.
+                      minifyEnabled true
+                      shrinkResources true
                       proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
                       signingConfig signingConfigs.release
                   }
@@ -296,12 +292,6 @@ jobs:
           cp MainActivity.java \
             android/app/src/main/java/com/ediptan/kurumsalpuantaj/MainActivity.java
 
-      - name: Deneme R8 ayari
-        if: ${{ inputs.r8 }}
-        run: |
-          sed -i 's/minifyEnabled false/minifyEnabled true/; s/shrinkResources false/shrinkResources true/' android/app/build.gradle
-          grep -n "minifyEnabled\|shrinkResources" android/app/build.gradle
-
       - name: Temiz build
         working-directory: android
         run: |
@@ -380,7 +370,7 @@ jobs:
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.2.0
+          name: puantaj-android-v1.2.1
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -396,7 +386,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.2.0"
+          TAG="v1.2.1"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
@@ -423,7 +413,7 @@ jobs:
 
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Puantaj 1.2.0 - Excel, antetli PDF, ay kapatma, hatirlatma" \
+              --title "Puantaj 1.2.1 - Kod kucultme (R8) ve hatirlatma durumu" \
               --generate-notes \
               "${FILES[@]}"
           fi
