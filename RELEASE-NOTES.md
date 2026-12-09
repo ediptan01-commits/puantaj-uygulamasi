@@ -14,7 +14,7 @@ Ayrıntılar:
 
 Ücretli özellikler (değişmedi): ücretsiz sürümde 3 şantiye / 3 ekip / 3 çalışan; Excel ve PDF dışa aktarma PRO.
 
-Teknik: yeni izinler POST_NOTIFICATIONS ve RECEIVE_BOOT_COMPLETED. Her derlemede release APK emülatörde açılıp çökme kontrol ediliyor.
+Teknik: yeni izinler POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED ve SCHEDULE_EXACT_ALARM ("Alarmlar ve hatırlatıcılar"; kullanıcının seçtiği saatte hatırlatma için, kullanıcı izin vermezse bildirim gecikebilir). Her derlemede release APK emülatörde açılıp çökme kontrol ediliyor.
 R8 çökmesinin sebebi bulundu (WorkManager/Room sınıfları siliniyor); R8 hâlâ kapalı.
 
 ----- Önceki sürüm -----

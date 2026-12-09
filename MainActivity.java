@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); queryEntitlement();
+        try { scheduleReminder(this); } catch (Exception ignored) { } // izin ayarından dönünce tam saatli alarma geç
         if (bannerAd != null) bannerAd.resume();
     }
     @Override protected void onPause() {
@@ -410,6 +411,7 @@ private void setupBilling() {
                         openNotificationSettings();
                         return;
                     }
+                    else if (enabled && askExactAlarmIfNeeded()) return;
                     notice(enabled ? "Günlük hatırlatma açıldı." : "Günlük hatırlatma kapatıldı.");
                 } catch (Exception error) { notice("Hatırlatma ayarlanamadı."); }
             });
@@ -486,6 +488,24 @@ private void setupBilling() {
         }
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == NOTIFY_PERMISSION && reminderPrefs(this).getBoolean("enabled", false)) askExactAlarmIfNeeded();
+    }
+
+    /** Android 12+: tam saatli hatırlatma için "Alarmlar ve hatırlatıcılar" izni. Ayar ekranı açıldıysa true. */
+    boolean askExactAlarmIfNeeded() {
+        if (Build.VERSION.SDK_INT < 31) return false;
+        AlarmManager alarms = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null || alarms.canScheduleExactAlarms()) return false;
+        try {
+            notice("Bildirimin tam saatinde gelmesi için açılan ekranda Puantaj'a izin verin.");
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                android.net.Uri.parse("package:" + getPackageName())));
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
     private void notice(String message){ Toast.makeText(this,message,Toast.LENGTH_LONG).show(); }
     private void handleBack(){
         webView.evaluateJavascript("(function(){var ms=Array.from(document.querySelectorAll('.modal.show'));if(ms.length){ms[ms.length-1].classList.remove('show');return true;}var t=document.getElementById('teamDetail');if(t&&t.style.display==='block'){closeTeam();return true;}var r=document.getElementById('reportsScreen');if(r&&r.style.display==='block'){closeReports();return true;}if(!location.pathname.endsWith('/index.html')){location.href='index.html';return true;}return false;})()", value -> {if("false".equals(value))finish();});
@@ -555,9 +575,15 @@ private void setupBilling() {
         next.set(Calendar.SECOND, 0);
         next.set(Calendar.MILLISECOND, 0);
         if (next.getTimeInMillis() <= System.currentTimeMillis()) next.add(Calendar.DAY_OF_MONTH, 1);
-        // Tek seferlik, uyku modunda da çalışan alarm; çaldığında ertesi gün için yeniden kurulur.
-        // (Tekrarlayan "inexact" alarm saatlerce gecikebiliyordu.)
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
+        // Tek seferlik alarm; çaldığında ertesi gün için yeniden kurulur. İzin varsa tam saatinde çalar,
+        // yoksa telefon pil tasarrufu için erteleyebilir (uygulama açılınca gelme sorunu).
+        boolean exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms();
+        try {
+            if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
+            else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
+        } catch (SecurityException e) {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
+        }
     }
 
     static void showReminder(Context context, String text) {
@@ -588,7 +614,8 @@ private void setupBilling() {
         @Override public void onReceive(Context context, Intent intent) {
             try {
                 String action = intent == null ? null : intent.getAction();
-                if (Intent.ACTION_BOOT_COMPLETED.equals(action) || "android.intent.action.MY_PACKAGE_REPLACED".equals(action)) {
+                if (Intent.ACTION_BOOT_COMPLETED.equals(action) || "android.intent.action.MY_PACKAGE_REPLACED".equals(action)
+                    || "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) {
                     scheduleReminder(context);
                     return;
                 }
