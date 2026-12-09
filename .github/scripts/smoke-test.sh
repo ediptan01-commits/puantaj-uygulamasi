@@ -23,10 +23,29 @@ fail() {
   exit 1
 }
 
+crashed() { adb logcat -d -b crash 2>/dev/null | grep -q "$PKG"; }
+
+# Emülatörde Google Play Hizmetleri kendini güncellerken Android, ona bağlı uygulamaları da kapatabiliyor
+# ("depends on provider ... in dying proc com.google.android.gms"). Bu bir çökme değildir: bir kez yeniden açıp bakılır.
+killed_by_system() {
+  adb logcat -d 2>/dev/null | grep -E "Killing [0-9]+:$PKG/.*(depends on provider|dying proc)" >/dev/null
+}
+
 check() {
   local step="$1"
   local pid; pid="$(adb shell pidof "$PKG" | tr -d '\r')"
-  if [[ -z "$pid" ]] || adb logcat -d -b crash 2>/dev/null | grep -q "$PKG"; then fail "$step"; fi
+  if crashed; then fail "$step"; fi
+  if [[ -z "$pid" ]]; then
+    if killed_by_system; then
+      echo "::notice::$step: uygulamayı sistem kapattı (Google Play Hizmetleri yeniden başladı); yeniden açılıyor."
+      adb logcat -c || true
+      launch; sleep 20
+      pid="$(adb shell pidof "$PKG" | tr -d '\r')"
+      if crashed || [[ -z "$pid" ]]; then fail "$step (yeniden açma)"; fi
+    else
+      fail "$step"
+    fi
+  fi
   echo "OK: $step (pid $pid)"
 }
 
