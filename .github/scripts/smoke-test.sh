@@ -10,6 +10,12 @@ adb install -r "$APK" || { echo "::error::APK kurulamadı"; exit 1; }
 adb logcat -c || true
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 sleep 25
+# Arka plana alıp geri getir, sonra tamamen kapatıp soğuk açılışı tekrarla (reklam/WorkManager başlatma yeniden çalışır)
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 5
+adb shell am force-stop "$PKG"; sleep 2
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
+sleep 20
 
 CRASH="$(adb logcat -d -b crash 2>/dev/null)"
 PID="$(adb shell pidof "$PKG" | tr -d '\r')"
