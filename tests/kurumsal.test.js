@@ -1,7 +1,7 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const { openPage, closeBrowser, dateKey, daysAgo } = require("./helpers");
+const { openPage, closeBrowser, dateKey, daysAgo, readXlsx } = require("./helpers");
 
 after(closeBrowser);
 
@@ -32,7 +32,9 @@ function oldData() {
 test("eski veri kayıpsız açılır ve yeni sürüme geçirilir", async () => {
   const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kurumsalPuantaj")));
-  assert.equal(saved.schemaVersion, 2);
+  assert.equal(saved.schemaVersion, 3);
+  assert.deepEqual(saved.closedMonths, []);
+  assert.equal(saved.payRules.sundayMultiplier, 1);
   assert.equal(saved.company, "Eski Firma");
   assert.equal(saved.workers.length, 3);
   assert.equal(saved.payments.length, 2);
@@ -149,16 +151,97 @@ test("raporlar: bu ay, geçen ay ve tarih aralığı", async () => {
   await context.close();
 });
 
-test("CSV dışa aktarma PRO ister; PRO iken toplam satırlı dosya üretir", async () => {
+test("Excel dışa aktarma PRO ister; PRO iken gerçek .xlsx ve TOPLAM satırı üretir", async () => {
   const { page, context } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
   await page.evaluate(() => { openReports(); showReport("monthly"); exportReportCSV(); });
   assert.equal(await page.evaluate(() => document.getElementById("proModal").classList.contains("show")), true);
 
   await page.evaluate(() => { closePro(); localStorage.setItem("kurumsalPuantajPro", "1"); });
   const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => exportReportCSV())]);
-  const csv = fs.readFileSync(await download.path(), "utf8");
-  assert.match(csv, /"Hak ediş";"Ödenen";"Fark"/);
-  assert.match(csv, /^"TOPLAM"/m);
+  assert.match(download.suggestedFilename(), /\.xlsx$/);
+  const x = readXlsx(fs.readFileSync(await download.path()));
+  assert.ok(x.files["[Content_Types].xml"] && x.files["xl/workbook.xml"] && x.files["xl/styles.xml"]);
+  const rows = x.rows(1);
+  const header = rows.find(r => r.includes("Hak ediş"));
+  assert.ok(header && header.includes("Ödenen") && header.includes("Pazar/tatil farkı"));
+  assert.ok(rows.some(r => r[0] === "TOPLAM"));
+  assert.ok(rows.flat().includes("Ali"));
+  await context.close();
+});
+
+test("Pazar / resmi tatil çarpanı yevmiyeye yansır", async () => {
+  const d = oldData();
+  d.schemaVersion = 3;
+  d.payRules = { sundayMultiplier: 1, holidayMultiplier: 2, extraHolidays: [yesterday] };
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: d });
+  const s = await page.evaluate(k => workerPeriodSummary(data.workers[0], k, k), yesterday);
+  assert.equal(s.wageEarned, 2000);
+  assert.equal(s.premiumEarned, 1000);
+  assert.equal(await page.evaluate(k => PuantajCommon.holidayName(k, data.payRules.extraHolidays), yesterday), "Ek tatil günü");
+  assert.equal(await page.evaluate(() => PuantajCommon.holidayName("2026-10-29")), "Cumhuriyet Bayramı");
+  assert.equal(await page.evaluate(() => PuantajCommon.dayMultiplier("2026-12-06", { sundayMultiplier: 1.5 })), 1.5);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("kapatılan ayda puantaj ve ödeme değiştirilemez; yeniden açılınca değişir", async () => {
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
+  await page.evaluate(() => { openReports(); showReport("monthly"); toggleMonthClosed(monthKeyOf(dateKeyOf(new Date()))); });
+  await page.click("#appNoticeOk");
+  assert.equal(await page.evaluate(() => data.closedMonths.length), 1);
+
+  await page.evaluate(() => { closeReports(); openTeam("t1"); setWorkerStatus("w3", "worked"); });
+  assert.equal(await page.evaluate(t => data.workers[2].attendance[t], today), undefined, "kapalı ayda işaret değişmemeli");
+  assert.match(await page.textContent("#appNoticeTitle"), /Ay Kapalı/);
+  await page.click("#appNoticeOk");
+  await page.evaluate(() => deletePayment("p2"));
+  assert.equal(await page.evaluate(() => data.payments.length), 2);
+  await page.click("#appNoticeOk");
+
+  await page.evaluate(() => toggleMonthClosed(monthKeyOf(dateKeyOf(new Date()))));
+  await page.click("#appNoticeOk");
+  await page.evaluate(() => setWorkerStatus("w3", "worked"));
+  assert.equal(await page.evaluate(t => data.workers[2].attendance[t], today), "worked");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("hesap dökümü uygulamada paylaşma köprüsüne gider", async () => {
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
+  await page.evaluate(() => { window.PuantajNative = { shareText: (title, text) => { window.__shared = { title, text }; } }; });
+  await page.evaluate(() => shareWorkerStatement("w1", "all"));
+  const shared = await page.evaluate(() => window.__shared);
+  assert.equal(shared.title, "Ali - Hesap Dökümü");
+  assert.match(shared.text, /\*Ali - Hesap Dökümü\*/);
+  assert.match(shared.text, /Hak ediş/);
+  assert.match(shared.text, /Kalan/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("hatırlatma: açılış ve ayar kaydı 'bugün girildi' sayılmaz, bugünün işareti sayılır", async () => {
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
+  await page.evaluate(() => { window.__marked = []; window.PuantajNative = { markEntryDone: k => window.__marked.push(k) }; });
+  await page.evaluate(() => saveData());
+  assert.deepEqual(await page.evaluate(() => window.__marked), []);
+  await page.evaluate(() => openTeam("t1"));
+  await page.evaluate(() => setWorkerStatus("w3", "worked"));
+  assert.deepEqual(await page.evaluate(() => window.__marked), [today]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("antetli PDF: logo, firma ve imza alanları", async () => {
+  const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const { page, context } = await openPage("kurumsal.html", {
+    kurumsalPuantaj: oldData(), kurumsalPuantajPro: "1",
+    kurumsalPuantajSettings: { companyName: "Eski Firma", logo, preparedBy: "Muhasebe", approvedBy: "Şantiye Şefi" }
+  });
+  const html = await page.evaluate(() => { openReports(); showReport("monthly"); return buildReportHtml(buildReportRows(), false); });
+  assert.ok(html.includes(logo));
+  assert.match(html, /Eski Firma/);
+  assert.match(html, /Hazırlayan/);
+  assert.match(html, /Şantiye Şefi/);
   await context.close();
 });
 

@@ -796,6 +796,15 @@ body{
 }
 .managementButton span{display:inline-block;}
 .managementButton.danger{color:#a33f38;}
+.day.holiday{box-shadow:inset 0 -3px 0 #d97706;}
+.premiumNote,.monthClosedNote{margin:10px 2px 0;font-size:12px;color:#6b5a3c;}
+.monthClosedNote{font-weight:bold;color:#40372b;}
+.paymentActions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px;}
+.paymentActions button{min-height:46px;border-radius:12px;font-weight:bold;font-size:13px;cursor:pointer;}
+.shareStatementBtn{border:1px solid #1f9d55;background:#25d366;color:#fff;}
+.monthCloseBtn{border:1px solid #b9a984;background:#e3d5b7;color:#40372b;}
+.settingLabel{display:block;margin:10px 0 4px;font-size:12px;font-weight:bold;color:#40372b;}
+.settingCheck{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;}
 .wideModal{max-width:520px;}
 .inlineAddRow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;}
 .managementList{display:grid;gap:8px;margin-top:14px;max-height:300px;overflow:auto;}
@@ -1055,6 +1064,7 @@ body{
 </style>
 
     <link rel="stylesheet" href="onboarding.css">
+<script src="puantaj-common.js"></script>
 </head>
 
 
@@ -1374,14 +1384,15 @@ class="main">
                 <div
                 id="balance"
                 class="balance">
-
                     0 TL
-
                 </div>
-
             </div>
-
-
+        </div>
+        <p id="premiumNote" class="premiumNote" hidden></p>
+        <p id="monthClosedNote" class="monthClosedNote" hidden>🔒 Bu ay kapatıldı; günler ve ödeme değiştirilemez.</p>
+        <div class="paymentActions">
+            <button type="button" class="shareStatementBtn" onclick="shareIndividualStatement()">📤 WhatsApp ile Gönder</button>
+            <button type="button" id="monthCloseBtn" class="monthCloseBtn" onclick="toggleIndividualMonthClosed()">🔒 Ayı Kapat</button>
         </div>
 
     </div>
@@ -1402,6 +1413,7 @@ class="main">
             <button class="managementButton" onclick="openRestorePicker()">📥<span>Yedekten Yükle</span></button>
             <button class="managementButton" onclick="exportIndividualCSV()">📊<span>Aylık Rapor (Excel)</span></button>
             <button class="managementButton" onclick="printIndividualPDF()">📄<span>Aylık Rapor (PDF)</span></button>
+            <button class="managementButton" onclick="openIndividualSettings()">⚙️<span>Ayarlar</span></button>
             <button class="managementButton" onclick="window.startPuantajGuide && window.startPuantajGuide()">📖<span>Kullanım Rehberi</span></button>
             <button class="managementButton danger" onclick="openResetDataModal()">🗑️<span>Verileri Sıfırla</span></button>
         </div>
@@ -1525,6 +1537,28 @@ class="modal">
         <div class="modalButtons">
             <button class="cancelButton" onclick="closeDayModal()">Kapat</button>
             <button class="saveEmployeeButton" onclick="saveDayNote()">Kaydet</button>
+        </div>
+    </div>
+</div>
+
+<div id="individualSettingsModal" class="modal">
+    <div class="modalBox">
+        <div class="modalTitle">⚙️ Ayarlar</div>
+        <div class="modalText"><b>Pazar ve resmi tatil ücreti</b><br>Bu günlerde çalışılırsa yevmiye bu katsayıyla çarpılır. 1 = normal ücret.</div>
+        <label class="settingLabel" for="indSundayMult">Pazar günü katsayısı</label>
+        <input id="indSundayMult" class="employeeInput" type="number" min="1" max="10" step="0.1" placeholder="1">
+        <label class="settingLabel" for="indHolidayMult">Resmi tatil katsayısı</label>
+        <input id="indHolidayMult" class="employeeInput" type="number" min="1" max="10" step="0.1" placeholder="1">
+        <label class="settingLabel" for="indExtraHolidays">Ek tatil günleri (isteğe bağlı, YYYY-AA-GG)</label>
+        <textarea id="indExtraHolidays" class="employeeInput noteInput" placeholder="Örn: 2027-03-08, 2027-12-31"></textarea>
+        <div class="modalText"><b>Günlük hatırlatma</b></div>
+        <label class="settingCheck"><input id="indReminderOn" type="checkbox"> O gün puantaj girilmediyse bildirim gönder</label>
+        <label class="settingLabel" for="indReminderTime">Saat</label>
+        <input id="indReminderTime" class="employeeInput" type="time" value="18:00">
+        <button class="cancelButton" type="button" onclick="if(!PuantajCommon.testReminder()) showToast('Bildirim yalnızca Android uygulamasında çalışır.')">🔔 Deneme bildirimi gönder</button>
+        <div class="modalButtons">
+            <button class="cancelButton" onclick="closeIndividualSettings()">İptal</button>
+            <button class="saveEmployeeButton" onclick="saveIndividualSettings()">Kaydet</button>
         </div>
     </div>
 </div>
@@ -1969,10 +2003,10 @@ function renderCalendar(){
 
         cell.className =
             "day";
-
-
         const key =
             String(day);
+        const holiday = PuantajCommon.holidayName(fullDateKey(day), individualSettings().extraHolidays);
+        if(holiday){ cell.classList.add("holiday"); cell.title = holiday; }
 
 
         const dayData =
@@ -2260,6 +2294,7 @@ function createOtherDay(day){
 
 function openDayModal(day){
     if(!currentEmployee) return;
+    if(getMonthData().closed){ showToast("Bu ay kapatıldı. Değişiklik için önce ayı açın."); return; }
     activeDay = day;
     const data = getMonthData();
     const dayData = data.days[String(day)] || {};
@@ -2276,6 +2311,7 @@ function closeDayModal(){
 function setDayStatusFromModal(next){
     if(!currentEmployee || activeDay === null) return;
     const data = getMonthData();
+    if(data.closed){ showToast("Bu ay kapatıldı."); return; }
     const key = String(activeDay);
     if(next === null){
         delete data.days[key];
@@ -2289,6 +2325,7 @@ function setDayStatusFromModal(next){
         };
     }
     saveData();
+    PuantajCommon.markEntryToday(fullDateKey(key));
     renderCalendar();
     document.getElementById("dayNoteInput").value = (data.days[key] && data.days[key].note) || "";
 }
@@ -2296,6 +2333,7 @@ function setDayStatusFromModal(next){
 function saveDayNote(){
     if(!currentEmployee || activeDay === null) return;
     const data = getMonthData();
+    if(data.closed){ showToast("Bu ay kapatıldı."); return; }
     const key = String(activeDay);
     const note = document.getElementById("dayNoteInput").value.trim();
     if(data.days[key]){
@@ -2481,17 +2519,7 @@ function updatePayment() {
     const dailyRate = Number(data.dailyRate || 0);
     const received = Number(data.received || 0);
 
-    let workedUnits = 0;
-
-    Object.values(data.days || {}).forEach(day => {
-        if (day.status === "worked") {
-            workedUnits += Number(day.wage ?? 1);
-        } else if (day.status === "half") {
-            workedUnits += 0.5;
-        }
-    });
-
-    const earned = dailyRate * workedUnits;
+    const earned = dailyRate * weightedUnits(data);
 
     document.getElementById("dailyRate").value =
         data.dailyRate ?? "";
@@ -2504,6 +2532,20 @@ function updatePayment() {
 
     document.getElementById("balance").textContent =
         (earned - received).toLocaleString("tr-TR") + " TL";
+
+    const closed = !!data.closed;
+    document.getElementById("dailyRate").disabled = closed;
+    document.getElementById("received").disabled = closed;
+    const closeBtn = document.getElementById("monthCloseBtn");
+    if(closeBtn) closeBtn.textContent = closed ? "🔓 Ayı Yeniden Aç" : "🔒 Ayı Kapat";
+    const closedNote = document.getElementById("monthClosedNote");
+    if(closedNote) closedNote.hidden = !closed;
+    const premium = document.getElementById("premiumNote");
+    if(premium){
+        const r = individualSettings();
+        premium.hidden = !(r.sundayMultiplier > 1 || r.holidayMultiplier > 1);
+        premium.textContent = `Pazar günleri ${r.sundayMultiplier} kat, resmi tatiller ${r.holidayMultiplier} kat yevmiye ile hesaplanır.`;
+    }
 }
    
 
@@ -2514,8 +2556,8 @@ function updatePayment() {
 
 function paymentChanged(){
     if(!currentEmployee){ showToast("Önce çalışan ekleyin veya seçin."); return; }
-
     const data = getMonthData();
+    if(data.closed){ updatePayment(); showToast("Bu ay kapatıldı."); return; }
 
     data.dailyRate =
         Number(
@@ -2709,8 +2751,108 @@ function downloadBackup(){
 }
 
 
+
 /* ==================================================
-   AYLIK RAPOR (CSV / PDF)
+   AYARLAR, PAZAR/TATİL ÜCRETİ, AY KAPATMA, PAYLAŞMA (1.2.0)
+================================================== */
+
+const INDIVIDUAL_SETTINGS_KEY = "puantajIndividualSettings";
+
+function individualSettings(){
+    try { return PuantajCommon.normalizePayRules(JSON.parse(localStorage.getItem(INDIVIDUAL_SETTINGS_KEY) || "{}")); }
+    catch(e){ return PuantajCommon.normalizePayRules({}); }
+}
+
+function fullDateKey(day, monthKey){
+    return (monthKey || getMonthKey()) + "-" + String(day).padStart(2, "0");
+}
+
+/* Ayın çalışılan gün birimleri; Pazar ve resmi tatiller katsayıyla ağırlıklandırılır. */
+function weightedUnits(monthData, monthKey){
+    const rules = individualSettings();
+    let units = 0;
+    Object.entries((monthData && monthData.days) || {}).forEach(([day, d]) => {
+        let u = 0;
+        if(d.status === "worked") u = Number(d.wage ?? 1);
+        else if(d.status === "half") u = 0.5;
+        if(u) units += u * PuantajCommon.dayMultiplier(fullDateKey(day, monthKey), rules);
+    });
+    return units;
+}
+
+function toggleIndividualMonthClosed(){
+    if(!currentEmployee){ showToast("Önce çalışan ekleyin veya seçin."); return; }
+    const data = getMonthData();
+    const label = `${monthNames[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+    openConfirm(data.closed ? "Ayı Yeniden Aç" : "Ayı Kapat",
+        data.closed ? `${label} yeniden açılsın mı? Açık ayda günler ve ödeme değiştirilebilir.`
+                    : `${label} kapatılsın mı? Kapalı ayda günler, yevmiye ve alınan ödeme değiştirilemez. İstediğiniz zaman yeniden açabilirsiniz.`,
+        () => {
+            if(data.closed) delete data.closed; else data.closed = true;
+            saveData(); closeConfirm(); renderCalendar(); updatePayment();
+            showToast(data.closed ? "Ay kapatıldı." : "Ay yeniden açıldı.");
+        });
+}
+
+function buildIndividualStatement(){
+    const r = buildIndividualReport();
+    if(!r) return "";
+    const tl = v => (Number(v) || 0).toLocaleString("tr-TR", { style:"currency", currency:"TRY", maximumFractionDigits:2 });
+    return [
+        `*${r.name} - ${r.monthLabel} Puantajı*`,
+        r.site ? `Şantiye: ${r.site}` : null,
+        "",
+        `Çalışılan gün: ${r.totals.worked}` + (r.totals.half ? ` + ${r.totals.half} yarım gün` : ""),
+        r.totals.absent ? `Gelinmeyen gün: ${r.totals.absent}` : null,
+        (r.totals.leave || r.totals.report) ? `İzinli / Raporlu: ${r.totals.leave} / ${r.totals.report}` : null,
+        `Toplam saat: ${r.totals.hours}`,
+        `Günlük yevmiye: ${tl(r.dailyRate)}`,
+        r.premiumUnits ? `Pazar / tatil farkı dahil` : null,
+        `*Hak edilen: ${tl(r.earned)}*`,
+        `Alınan: ${tl(r.received)}`,
+        `*Kalan: ${tl(r.balance)}*`,
+        "",
+        "Puantaj uygulaması ile hazırlanmıştır."
+    ].filter(l => l !== null).join("\n");
+}
+
+async function shareIndividualStatement(){
+    if(!currentEmployee){ showToast("Önce çalışan ekleyin veya seçin."); return; }
+    const result = await PuantajCommon.shareText(buildIndividualStatement(), currentEmployee.name + " - Puantaj");
+    if(result === "clipboard") showToast("Döküm panoya kopyalandı; WhatsApp'a yapıştırabilirsiniz.");
+    else if(result === "failed") showToast("Paylaşma bu cihazda desteklenmiyor.");
+}
+
+function openIndividualSettings(){
+    const r = individualSettings();
+    document.getElementById("indSundayMult").value = r.sundayMultiplier;
+    document.getElementById("indHolidayMult").value = r.holidayMultiplier;
+    document.getElementById("indExtraHolidays").value = r.extraHolidays.join(", ");
+    const reminder = PuantajCommon.getReminder();
+    document.getElementById("indReminderOn").checked = reminder.enabled;
+    document.getElementById("indReminderTime").value = reminder.time;
+    document.getElementById("individualSettingsModal").classList.add("show");
+}
+
+function closeIndividualSettings(){
+    document.getElementById("individualSettingsModal").classList.remove("show");
+}
+
+function saveIndividualSettings(){
+    const rules = PuantajCommon.normalizePayRules({
+        sundayMultiplier: document.getElementById("indSundayMult").value,
+        holidayMultiplier: document.getElementById("indHolidayMult").value,
+        extraHolidays: PuantajCommon.parseExtraHolidays(document.getElementById("indExtraHolidays").value)
+    });
+    localStorage.setItem(INDIVIDUAL_SETTINGS_KEY, JSON.stringify(rules));
+    PuantajCommon.setReminder(document.getElementById("indReminderOn").checked, document.getElementById("indReminderTime").value);
+    closeIndividualSettings();
+    if(currentEmployee){ renderCalendar(); updatePayment(); }
+    showToast("Ayarlar kaydedildi.");
+}
+
+/* ==================================================
+   AYLIK RAPOR (Excel / PDF)
 ================================================== */
 
 const DAY_STATUS_LABELS = { worked:"Çalıştı", half:"Yarım gün", absent:"Gelmedi", leave:"İzinli", report:"Raporlu", note:"Not" };
@@ -2736,19 +2878,22 @@ function buildIndividualReport(){
             date: date.toLocaleDateString("tr-TR"),
             weekday: date.toLocaleDateString("tr-TR", { weekday:"long" }),
             status: DAY_STATUS_LABELS[d.status] || "",
+            holiday: PuantajCommon.holidayName(fullDateKey(day), individualSettings().extraHolidays) || (date.getDay() === 0 ? "Pazar" : ""),
             hours: (d.status === "worked" || d.status === "half") ? hours : "",
             note: d.note || ""
         });
     }
     const dailyRate = Number(month.dailyRate || 0);
     const received = Number(month.received || 0);
-    const earned = dailyRate * t.units;
+    const weighted = weightedUnits(month);
+    const earned = dailyRate * weighted;
     return {
         name: currentEmployee.name || "",
         site: site ? site.name : "",
         monthLabel: new Intl.DateTimeFormat("tr-TR", { month:"long", year:"numeric" }).format(new Date(year, monthIndex, 1)),
         monthKey: `${year}-${String(monthIndex + 1).padStart(2, "0")}`,
-        rows, totals: t, dailyRate, received, earned, balance: earned - received
+        rows, totals: t, dailyRate, received, earned, balance: earned - received,
+        premiumUnits: Math.max(0, weighted - t.units), closed: !!month.closed
     };
 }
 
@@ -2761,46 +2906,42 @@ function individualReportAllowed(){
 function exportIndividualCSV(){
     if(!individualReportAllowed()) return;
     const r = buildIndividualReport();
-    const cell = v => `"${String(v).replaceAll('"','""')}"`;
-    const num = v => String(Math.round((Number(v) || 0) * 100) / 100).replace(".", ",");
-    const lines = [
-        ["Bireysel Puantaj", r.name].map(cell).join(";"),
-        ["Dönem", r.monthLabel].map(cell).join(";"),
-        ...(r.site ? [["Şantiye", r.site].map(cell).join(";")] : []),
-        "",
-        ["Tarih","Gün","Durum","Saat","Not"].map(cell).join(";"),
-        ...r.rows.map(x => [x.date, x.weekday, x.status, x.hours === "" ? "" : num(x.hours), x.note].map(cell).join(";")),
-        "",
-        ["Çalışılan gün", num(r.totals.worked)].map(cell).join(";"),
-        ["Yarım gün", num(r.totals.half)].map(cell).join(";"),
-        ["Gelmedi", num(r.totals.absent)].map(cell).join(";"),
-        ["İzinli", num(r.totals.leave)].map(cell).join(";"),
-        ["Raporlu", num(r.totals.report)].map(cell).join(";"),
-        ["Toplam saat", num(r.totals.hours)].map(cell).join(";"),
-        ["Günlük yevmiye (TL)", num(r.dailyRate)].map(cell).join(";"),
-        ["Hak edilen (TL)", num(r.earned)].map(cell).join(";"),
-        ["Alınan ödeme (TL)", num(r.received)].map(cell).join(";"),
-        ["Kalan (TL)", num(r.balance)].map(cell).join(";")
+    const B = v => ({ v, s:"bold" }), M = v => ({ v: Math.round((Number(v) || 0) * 100) / 100, s:"money" }), N = v => ({ v: Number(v) || 0, s:"num" });
+    const rows = [
+        [{ v: r.name, s:"title" }],
+        [`Puantaj Raporu · ${r.monthLabel}`],
+        r.site ? [`Şantiye: ${r.site}`] : [],
+        [],
+        ["Tarih","Gün","Durum","Saat","Pazar / Tatil","Not"].map(B),
+        ...r.rows.map(x => [x.date, x.weekday, x.status, x.hours === "" ? "" : N(x.hours), x.holiday, x.note]),
+        [],
+        [B("Çalışılan gün"), N(r.totals.worked)],
+        [B("Yarım gün"), N(r.totals.half)],
+        [B("Gelmedi"), N(r.totals.absent)],
+        [B("İzinli"), N(r.totals.leave)],
+        [B("Raporlu"), N(r.totals.report)],
+        [B("Toplam saat"), N(r.totals.hours)],
+        [B("Günlük yevmiye"), M(r.dailyRate)],
+        [B("Hak edilen"), { v: Math.round(r.earned * 100) / 100, s:"boldMoney" }],
+        [B("Alınan ödeme"), M(r.received)],
+        [B("Kalan"), { v: Math.round(r.balance * 100) / 100, s:"boldMoney" }]
     ];
-    const fileName = `puantaj-${r.name.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "-")}-${r.monthKey}.csv`;
-    const text = "\uFEFF" + lines.join("\r\n");
-    if(window.PuantajNative){ window.PuantajNative.saveText(fileName, "text/csv", text); return; }
-    const blob = new Blob([text], { type:"text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob); const a = document.createElement("a");
-    a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    showToast("Rapor indirildi.");
+    const fileName = `puantaj-${r.name.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "-")}-${r.monthKey}.xlsx`;
+    if(PuantajCommon.saveXlsx(fileName, [{ name: r.monthLabel, rows, cols: [14, 12, 12, 8, 26, 36] }])) showToast("Excel raporu indirildi.");
 }
 
 function printIndividualPDF(){
     if(!individualReportAllowed()) return;
     const r = buildIndividualReport();
     const tl = v => (Number(v) || 0).toLocaleString("tr-TR", { style:"currency", currency:"TRY", maximumFractionDigits:2 });
-    const rows = r.rows.map(x => `<tr><td>${escapeHtml(x.date)}</td><td>${escapeHtml(x.weekday)}</td><td>${escapeHtml(x.status)}</td><td>${x.hours}</td><td>${escapeHtml(x.note)}</td></tr>`).join("")
+    const rows = r.rows.map(x => `<tr><td>${escapeHtml(x.date)}</td><td>${escapeHtml(x.weekday)}${x.holiday && x.holiday !== "Pazar" ? " · " + escapeHtml(x.holiday) : ""}</td><td>${escapeHtml(x.status)}</td><td>${x.hours}</td><td>${escapeHtml(x.note)}</td></tr>`).join("")
         || `<tr><td colspan="5">Bu ay için kayıt yok.</td></tr>`;
     const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Puantaj Raporu</title>
         <style>body{font-family:Arial,sans-serif;padding:24px;color:#18202a;font-size:12px}h1{margin:0 0 4px;font-size:20px}p{color:#555;margin:2px 0}
         table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f1f3f6}
-        .sum td:first-child{font-weight:bold;width:45%}@media print{button{display:none}}</style></head><body>
+        .sum td:first-child{font-weight:bold;width:45%}.sign{display:flex;justify-content:space-between;gap:40px;margin-top:40px}
+        .sign div{flex:1;max-width:240px;text-align:center}.sign i{display:block;margin-top:36px;border-top:1px solid #333;padding-top:4px;font-style:normal}
+        .foot{margin-top:16px;color:#888;font-size:10px}@media print{button{display:none}}</style></head><body>
         <h1>${escapeHtml(r.name)}</h1><p>Puantaj Raporu · ${escapeHtml(r.monthLabel)}</p>${r.site ? `<p>Şantiye: ${escapeHtml(r.site)}</p>` : ""}
         <table><thead><tr><th>Tarih</th><th>Gün</th><th>Durum</th><th>Saat</th><th>Not</th></tr></thead><tbody>${rows}</tbody></table>
         <table class="sum"><tbody>
@@ -2808,7 +2949,9 @@ function printIndividualPDF(){
         <tr><td>Gelmedi / İzinli / Raporlu</td><td>${r.totals.absent} / ${r.totals.leave} / ${r.totals.report}</td></tr>
         <tr><td>Toplam saat</td><td>${r.totals.hours}</td></tr><tr><td>Günlük yevmiye</td><td>${tl(r.dailyRate)}</td></tr>
         <tr><td>Hak edilen</td><td>${tl(r.earned)}</td></tr><tr><td>Alınan ödeme</td><td>${tl(r.received)}</td></tr>
-        <tr><td>Kalan</td><td>${tl(r.balance)}</td></tr></tbody></table></body></html>`;
+        <tr><td>Kalan</td><td>${tl(r.balance)}</td></tr></tbody></table>
+        <div class="sign"><div><b>Çalışan</b><i>${escapeHtml(r.name)}</i></div><div><b>İşveren / Onaylayan</b><i>&nbsp;</i></div></div>
+        <p class="foot">Düzenlenme: ${new Date().toLocaleDateString("tr-TR")} · Puantaj uygulaması ile hazırlanmıştır.</p></body></html>`;
     if(window.PuantajNative){ window.PuantajNative.printHtml(html); return; }
     const w = window.open("", "_blank", "width=900,height=800");
     if(!w){ showToast("Yazdırma penceresi açılamadı. Açılır pencerelere izin verin."); return; }

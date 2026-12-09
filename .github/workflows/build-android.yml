@@ -4,6 +4,11 @@ name: Puantaj - Bireysel ve Kurumsal APK ve AAB
 
 on:
   workflow_dispatch:
+    inputs:
+      r8:
+        description: "Deneme: R8 kod küçültmeyi aç (yalnızca elle başlatılan derlemelerde)"
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -103,6 +108,7 @@ jobs:
           cp onboarding.css android/app/src/main/assets/
           cp onboarding.js android/app/src/main/assets/
           cp backup-reminder.js android/app/src/main/assets/
+          cp puantaj-common.js android/app/src/main/assets/
 
           cp assets/icon_puantaj.webp \
             android/app/src/main/res/drawable/icon_puantaj.webp
@@ -174,8 +180,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 23
-                  versionName "1.1.0"
+                  versionCode 24
+                  versionName "1.2.0"
               }
 
               signingConfigs {
@@ -243,6 +249,9 @@ jobs:
                   android:name="com.android.vending.BILLING" />
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
               <application
                   android:allowBackup="true"
@@ -268,12 +277,28 @@ jobs:
                       </intent-filter>
 
                   </activity>
+
+                  <receiver
+                      android:name=".MainActivity$ReminderReceiver"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                          <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                      </intent-filter>
+                  </receiver>
               </application>
           </manifest>
           EOF
 
           cp MainActivity.java \
             android/app/src/main/java/com/ediptan/kurumsalpuantaj/MainActivity.java
+
+      - name: Deneme R8 ayari
+        if: ${{ inputs.r8 }}
+        run: |
+          sed -i 's/minifyEnabled false/minifyEnabled true/; s/shrinkResources false/shrinkResources true/' android/app/build.gradle
+          grep -n "minifyEnabled\|shrinkResources" android/app/build.gradle
 
       - name: Temiz build
         working-directory: android
@@ -318,7 +343,7 @@ jobs:
           TMP=$(mktemp -d)
           unzip -q -o "$APK" 'classes*.dex' -d "$TMP"
           # JS'nin cagirdigi metot adlari release APK'da aynen bulunmali.
-          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction"
+          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction saveBase64 shareText setDailyReminder markEntryDone testReminder"
           for dex in "$TMP"/classes*.dex; do "$DEXDUMP" "$dex"; done > "$TMP/dump.txt"
           missing=0
           for m in $METHODS; do
@@ -334,10 +359,26 @@ jobs:
           fi
           echo "Kopru metotlari korunmus."
 
+      - name: KVM'yi etkinlestir
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulatorde acilis testi (release APK)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/scripts/smoke-test.sh android/app/build/outputs/apk/release/app-release.apk
+
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.1.0
+          name: puantaj-android-v1.2.0
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -353,7 +394,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.1.0"
+          TAG="v1.2.0"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
@@ -380,7 +421,7 @@ jobs:
 
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Puantaj 1.1.0 - Fazla mesai ve donem raporlari" \
+              --title "Puantaj 1.2.0 - Excel, antetli PDF, ay kapatma, hatirlatma" \
               --generate-notes \
               "${FILES[@]}"
           fi

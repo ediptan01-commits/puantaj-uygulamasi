@@ -261,6 +261,7 @@
             </div>
             <button onclick="changeTeamDate(1)" aria-label="Sonraki gün">›</button>
         </div>
+        <div id="teamDayInfo" class="teamDayInfo" hidden></div>
 
         <section class="monthlyCalendar" aria-label="Aylık puantaj takvimi">
             <div class="calendarHeader">
@@ -545,6 +546,41 @@
             <textarea id="settingsAddress" rows="2" placeholder="Şirket adresi"></textarea>
         </div>
         <div class="settingsSection">
+            <h3>🖼️ Rapor Antedi</h3>
+            <p class="settingsDescription">Logo ve imza isimleri PDF ve Excel raporlarında görünür.</p>
+            <div class="logoRow">
+                <img id="settingsLogoPreview" alt="Firma logosu" hidden>
+                <div>
+                    <button type="button" class="logoBtn" onclick="document.getElementById('settingsLogoInput').click()">Logo Seç</button>
+                    <button type="button" class="logoBtn logoRemove" id="settingsLogoRemove" onclick="removeLogo()" hidden>Kaldır</button>
+                </div>
+                <input id="settingsLogoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="pickLogo(event)">
+            </div>
+            <label for="settingsPreparedBy">Hazırlayan (ad soyad / unvan)</label>
+            <input id="settingsPreparedBy" type="text" placeholder="Örn: Ahmet Yılmaz - Şantiye Şefi">
+            <label for="settingsApprovedBy">Onaylayan (ad soyad / unvan)</label>
+            <input id="settingsApprovedBy" type="text" placeholder="Örn: Mehmet Kaya - Proje Müdürü">
+        </div>
+        <div class="settingsSection">
+            <h3>📅 Pazar ve Resmi Tatil Ücreti</h3>
+            <p class="settingsDescription">Bu günlerde çalışılırsa yevmiye bu katsayıyla çarpılır. 1 = normal ücret.</p>
+            <label for="settingsSundayMult">Pazar günü katsayısı</label>
+            <input id="settingsSundayMult" type="number" min="1" max="10" step="0.1" placeholder="1">
+            <label for="settingsHolidayMult">Resmi tatil katsayısı</label>
+            <input id="settingsHolidayMult" type="number" min="1" max="10" step="0.1" placeholder="1">
+            <label for="settingsExtraHolidays">Ek tatil günleri (isteğe bağlı)</label>
+            <textarea id="settingsExtraHolidays" rows="2" placeholder="Örn: 2027-03-08, 2027-12-31"></textarea>
+            <p class="settingsDescription">Resmi tatiller ve 2025–2027 bayramları hazır gelir. Listede olmayan günleri YYYY-AA-GG biçiminde ekleyin.</p>
+        </div>
+        <div class="settingsSection">
+            <h3>🔔 Günlük Hatırlatma</h3>
+            <label class="checkRow"><input id="settingsReminderOn" type="checkbox"> O gün puantaj girilmediyse bildirim gönder</label>
+            <label for="settingsReminderTime">Saat</label>
+            <input id="settingsReminderTime" type="time" value="18:00">
+            <button type="button" class="logoBtn" onclick="if(!PuantajCommon.testReminder()) showAppNotice('Bildirim yalnızca Android uygulamasında çalışır.', { title: 'Hatırlatma' })">🔔 Deneme bildirimi gönder</button>
+            <p class="settingsDescription" id="settingsReminderNote">Bildirim yalnızca Android uygulamasında çalışır.</p>
+        </div>
+        <div class="settingsSection">
             <h3>🎨 Görünüm</h3>
             <label for="settingsTheme">Tema</label>
             <select id="settingsTheme">
@@ -574,6 +610,7 @@
     </div>
 </div>
 
+<script src="puantaj-common.js"></script>
 <script src="kurumsal.js"></script>
 <script>
     function openSettings() {
@@ -582,7 +619,57 @@
         document.getElementById("settingsPhone").value = prefs.phone || "";
         document.getElementById("settingsAddress").value = prefs.address || "";
         document.getElementById("settingsTheme").value = prefs.theme || "light";
+        document.getElementById("settingsPreparedBy").value = prefs.preparedBy || "";
+        document.getElementById("settingsApprovedBy").value = prefs.approvedBy || "";
+        pendingLogo = prefs.logo || "";
+        showLogoPreview();
+        const rules = PuantajCommon.normalizePayRules(data.payRules);
+        document.getElementById("settingsSundayMult").value = rules.sundayMultiplier;
+        document.getElementById("settingsHolidayMult").value = rules.holidayMultiplier;
+        document.getElementById("settingsExtraHolidays").value = rules.extraHolidays.join(", ");
+        const reminder = PuantajCommon.getReminder();
+        document.getElementById("settingsReminderOn").checked = reminder.enabled;
+        document.getElementById("settingsReminderTime").value = reminder.time;
         document.getElementById("settingsModal").classList.add("show");
+    }
+
+    let pendingLogo = "";
+
+    function showLogoPreview() {
+        const img = document.getElementById("settingsLogoPreview");
+        img.hidden = !pendingLogo;
+        if (pendingLogo) img.src = pendingLogo; else img.removeAttribute("src");
+        document.getElementById("settingsLogoRemove").hidden = !pendingLogo;
+    }
+
+    function removeLogo() {
+        pendingLogo = "";
+        showLogoPreview();
+    }
+
+    /* Logo en fazla 400x200 piksele küçültülür ve PNG olarak saklanır (raporlarda net görünür, yer kaplamaz). */
+    function pickLogo(event) {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, 400 / img.width, 200 / img.height);
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.round(img.width * scale));
+                canvas.height = Math.max(1, Math.round(img.height * scale));
+                canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                let url = canvas.toDataURL("image/png");
+                if (url.length > 300000) url = canvas.toDataURL("image/jpeg", 0.85);
+                pendingLogo = url;
+                showLogoPreview();
+            };
+            img.onerror = () => showAppNotice("Resim açılamadı. PNG veya JPG bir dosya seçin.", { title: "Logo", type: "error" });
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
     }
 
     function closeSettings() {
@@ -594,10 +681,24 @@
             companyName: document.getElementById("settingsCompany").value.trim(),
             phone: document.getElementById("settingsPhone").value.trim(),
             address: document.getElementById("settingsAddress").value.trim(),
-            theme: document.getElementById("settingsTheme").value
+            theme: document.getElementById("settingsTheme").value,
+            preparedBy: document.getElementById("settingsPreparedBy").value.trim(),
+            approvedBy: document.getElementById("settingsApprovedBy").value.trim(),
+            logo: pendingLogo || ""
         };
-        localStorage.setItem("kurumsalPuantajSettings", JSON.stringify(prefs));
+        try {
+            localStorage.setItem("kurumsalPuantajSettings", JSON.stringify(prefs));
+        } catch (e) {
+            showAppNotice("Logo çok büyük olduğu için kaydedilemedi. Daha küçük bir resim seçin.", { title: "Ayarlar", type: "error" });
+            return;
+        }
         data.company = prefs.companyName;
+        data.payRules = PuantajCommon.normalizePayRules({
+            sundayMultiplier: document.getElementById("settingsSundayMult").value,
+            holidayMultiplier: document.getElementById("settingsHolidayMult").value,
+            extraHolidays: PuantajCommon.parseExtraHolidays(document.getElementById("settingsExtraHolidays").value)
+        });
+        PuantajCommon.setReminder(document.getElementById("settingsReminderOn").checked, document.getElementById("settingsReminderTime").value);
         saveData();
         applyPuantajTheme(prefs.theme);
         render();
@@ -614,11 +715,15 @@
 
     function confirmResetAllData() {
         data = { company: "", sites: [], teams: [], workers: [], payments: [] };
+        migrateData();
         saveData();
         const prefs = JSON.parse(localStorage.getItem("kurumsalPuantajSettings") || "{}");
         prefs.companyName = "";
         prefs.phone = "";
         prefs.address = "";
+        prefs.logo = "";
+        prefs.preparedBy = "";
+        prefs.approvedBy = "";
         localStorage.setItem("kurumsalPuantajSettings", JSON.stringify(prefs));
         document.getElementById("settingsCompany").value = "";
         document.getElementById("settingsPhone").value = "";

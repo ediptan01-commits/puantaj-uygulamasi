@@ -1,3 +1,24 @@
+Puantaj 1.2.0 (24)
+
+Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 500 karakter sınırı, 263 karakter):
+
+Yeni: Hesap dökümünü WhatsApp ile gönderme, gerçek Excel (.xlsx) çıktı, logolu antetli PDF ve imza alanları, ay kapatma (kapalı ayda kayıt değişmez), Pazar ve resmi tatil için yevmiye çarpanı, günlük puantaj hatırlatma bildirimi. Resmi tatiller takvimde işaretli.
+
+Ayrıntılar:
+- WhatsApp ile gönder: kurumsalda rapor ve "Kalan Ödemeler" satırındaki 📤 düğmesi, bireyselde ödeme kartındaki "WhatsApp ile Gönder" çalışanın gün, hak ediş, ödenen ve kalan özetini paylaşır.
+- Excel: CSV yerine gerçek .xlsx dosyası (biçimli başlık, TL sütunları, TOPLAM satırı; kurumsalda "Puantaj" ve "Ekipler" sayfaları).
+- Antetli PDF: Ayarlar > Rapor Antedi'nden logo, adres/telefon, Hazırlayan ve Onaylayan adı; PDF'de imza alanları.
+- Ay kapatma: Raporlar > Aylık ekranında "Ayı Kapat"; bireyselde ödeme kartında. Kapalı ayda puantaj, mesai ve ödemeler değiştirilemez, istenince yeniden açılır.
+- Pazar / resmi tatil ücreti: Ayarlar'dan Pazar ve resmi tatil çarpanı (ör. 1,5 veya 2) ve ek tatil günleri. Varsayılan 1 (önceki hesap değişmez). Resmi tatiller 2025-2027 dini bayramları dahil takvimde gösterilir.
+- Günlük hatırlatma: Ayarlar'dan açılır, saat seçilir. O gün kayıt girilmediyse bildirim gelir; telefon yeniden başlayınca da çalışır. Android 13+ bildirim izni ister.
+
+Ücretli özellikler (değişmedi): ücretsiz sürümde 3 şantiye / 3 ekip / 3 çalışan; Excel ve PDF dışa aktarma PRO.
+
+Teknik: yeni izinler POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED ve SCHEDULE_EXACT_ALARM ("Alarmlar ve hatırlatıcılar"; kullanıcının seçtiği saatte hatırlatma için, kullanıcı izin vermezse bildirim gecikebilir). Her derlemede release APK emülatörde açılıp çökme kontrol ediliyor.
+R8 çökmesinin sebebi bulundu (WorkManager/Room sınıfları siliniyor); R8 hâlâ kapalı.
+
+----- Önceki sürüm -----
+
 Puantaj 1.1.0 (23)
 
 Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 500 karakter sınırı):

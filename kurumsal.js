@@ -132,11 +132,18 @@ function workerOvertimeRate(worker){
 function workerPeriodSummary(worker, startKey, endKey){
     const inRange = key => key && (!startKey || key >= startKey) && (!endKey || key <= endKey);
     const all = !startKey && !endKey;
-    const s = { worked:0, half:0, absent:0, leave:0, report:0, days:0, overtimeHours:0,
-                wageEarned:0, overtimeEarned:0, bonus:0, deduction:0, earned:0, paid:0, remaining:0 };
-
+    const s = { worked:0, half:0, absent:0, leave:0, report:0, days:0, overtimeHours:0, premiumDays:0,
+                wageEarned:0, premiumEarned:0, overtimeEarned:0, bonus:0, deduction:0, earned:0, paid:0, remaining:0 };
+    const wage = Number(worker.dailyWage) || 0;
+    const rules = data.payRules;
     Object.entries(worker.attendance || {}).forEach(([date, status]) => {
         if(!inRange(date)) return;
+        const unit = status === "worked" ? 1 : status === "half" ? 0.5 : 0;
+        if(unit){
+            const mult = PuantajCommon.dayMultiplier(date, rules);
+            s.wageEarned += unit * wage * mult;
+            if(mult > 1){ s.premiumDays += unit; s.premiumEarned += unit * wage * (mult - 1); }
+        }
         if(status === "worked"){ s.worked++; s.days += 1; }
         else if(status === "half"){ s.half++; s.days += 0.5; }
         else if(status === "absent") s.absent++;
@@ -158,7 +165,6 @@ function workerPeriodSummary(worker, startKey, endKey){
         else s.paid += amount;
     });
 
-    s.wageEarned = s.days * (Number(worker.dailyWage) || 0);
     s.overtimeEarned = s.overtimeHours * workerOvertimeRate(worker);
     s.earned = s.wageEarned + s.overtimeEarned + s.bonus - s.deduction;
     s.remaining = s.earned - s.paid;
@@ -207,6 +213,7 @@ function buildReportRows(){
         const team = data.teams.find(t => t.id === worker.teamId);
         const site = team ? data.sites.find(s => s.id === team.siteId) : null;
         return {
+            id: worker.id,
             name: worker.name || "-",
             role: worker.role || "",
             team: team ? team.name : "Ekip yok",
@@ -216,7 +223,7 @@ function buildReportRows(){
         };
     });
     const totals = rows.reduce((t, r) => {
-        ["worked","half","absent","leave","report","days","overtimeHours","wageEarned","overtimeEarned","bonus","deduction","earned","paid","remaining"]
+        ["worked","half","absent","leave","report","days","overtimeHours","premiumDays","wageEarned","premiumEarned","overtimeEarned","bonus","deduction","earned","paid","remaining"]
             .forEach(k => t[k] = (t[k] || 0) + r[k]);
         return t;
     }, {});
@@ -289,7 +296,16 @@ function renderReport(){
         </div>`;
     }
 
-    let html = picker + `
+    let html = picker;
+    if(reportState.type === "monthly"){
+        const mk = r.startKey.slice(0, 7);
+        const closed = (data.closedMonths || []).includes(mk);
+        html += `<div class="monthCloseBar ${closed ? "closed" : ""}">
+            <span>${closed ? "🔒 Bu ay kapatıldı; kayıtlar değiştirilemez." : "Ödemeler tamamlandıysa ayı kapatarak kayıtları sabitleyebilirsiniz."}</span>
+            <button type="button" onclick="toggleMonthClosed('${mk}')">${closed ? "🔓 Ayı Yeniden Aç" : "🔒 Ayı Kapat"}</button>
+        </div>`;
+    }
+    html += `
         <div class="reportTotals">
             <div><span>Çalışılan gün</span><strong>${formatNumberTR(t.days)}</strong></div>
             <div><span>Fazla mesai</span><strong>${formatNumberTR(t.overtimeHours)} sa</strong></div>
@@ -305,10 +321,11 @@ function renderReport(){
     }
 
     html += `<h3>Çalışan Raporu</h3><div class="reportTableWrap"><table class="reportTable">
-        <thead><tr><th>Çalışan</th><th>Ekip</th><th>Gün</th><th>Mesai</th><th>Hak ediş</th><th>Ödenen</th><th>Fark</th></tr></thead><tbody>`;
+        <thead><tr><th>Çalışan</th><th>Ekip</th><th>Gün</th><th>Mesai</th><th>Hak ediş</th><th>Ödenen</th><th>Fark</th><th></th></tr></thead><tbody>`;
     r.rows.forEach(x => {
         html += `<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.team)}</td><td>${formatNumberTR(x.days)}</td>
-            <td>${formatNumberTR(x.overtimeHours)}</td><td>${moneyTL(x.earned)}</td><td>${moneyTL(x.paid)}</td><td>${moneyTL(x.remaining)}</td></tr>`;
+            <td>${formatNumberTR(x.overtimeHours)}</td><td>${moneyTL(x.earned)}</td><td>${moneyTL(x.paid)}</td><td>${moneyTL(x.remaining)}</td>
+            <td><button type="button" class="shareBtn" onclick="shareWorkerStatement('${x.id}','report')" aria-label="${escapeHtml(x.name)} hesap dökümünü paylaş">📤</button></td></tr>`;
     });
     html += `</tbody></table></div>`;
 
@@ -330,9 +347,12 @@ function renderReport(){
         html += `</tbody></table></div>`;
     });
 
-    html += `<p class="reportHint">Hak ediş = gün × yevmiye + mesai saati × mesai ücreti + prim − kesinti. Ödenen, bu dönem tarihli maaş ve avans ödemeleridir.</p>
+    const pr = data.payRules || {};
+    const premiumNote = (pr.sundayMultiplier > 1 || pr.holidayMultiplier > 1)
+        ? ` Pazar günleri ${formatNumberTR(pr.sundayMultiplier)} kat, resmi tatiller ${formatNumberTR(pr.holidayMultiplier)} kat yevmiye ile hesaplanır.` : "";
+    html += `<p class="reportHint">Hak ediş = gün × yevmiye + mesai saati × mesai ücreti + prim − kesinti.${premiumNote} Ödenen, bu dönem tarihli maaş ve avans ödemeleridir. 📤 ile çalışana hesap dökümü gönderebilirsiniz.</p>
         <div class="reportExportActions">
-            <button type="button" onclick="exportReportCSV()">📊 Excel / CSV Dışa Aktar</button>
+            <button type="button" onclick="exportReportCSV()">📊 Excel (.xlsx) Dışa Aktar</button>
             <button type="button" onclick="printReportPDF()">📄 PDF / Yazdır</button>
         </div>`;
     content.innerHTML = html;
@@ -341,47 +361,71 @@ function renderReport(){
 function exportReportCSV(){
     if(!requirePro()) return;
     const r = buildReportRows();
-    const cell = v => `"${String(v).replaceAll('"','""')}"`;
-    const num = v => formatNumberTR(v).replace(/\./g, "");
-    const header = ["Çalışan","Görev","Ekip","Şantiye","Çalıştı","Yarım gün","Gelmedi","İzinli","Raporlu","Toplam gün","Fazla mesai (saat)","Yevmiye","Yevmiye tutarı","Mesai tutarı","Prim","Kesinti","Hak ediş","Ödenen","Fark"];
-    const line = x => [x.name, x.role, x.team, x.site].map(cell).concat(
-        [x.worked, x.half, x.absent, x.leave, x.report, x.days, x.overtimeHours, x.dailyWage, x.wageEarned, x.overtimeEarned, x.bonus, x.deduction, x.earned, x.paid, x.remaining].map(v => cell(num(v)))
-    ).join(";");
-    const totalRow = ["TOPLAM","","",""].map(cell).concat(
-        [r.totals.worked, r.totals.half, r.totals.absent, r.totals.leave, r.totals.report, r.totals.days, r.totals.overtimeHours, "", r.totals.wageEarned, r.totals.overtimeEarned, r.totals.bonus, r.totals.deduction, r.totals.earned, r.totals.paid, r.totals.remaining].map(v => cell(v === "" ? "" : num(v)))
-    ).join(";");
-    const lines = [
-        ["Kurumsal Puantaj", data.company || "Kurumsal Puantaj"].map(cell).join(";"),
-        ["Dönem", `${r.label} (${r.startKey} - ${r.endKey})`].map(cell).join(";"),
-        "",
-        header.map(cell).join(";"),
-        ...r.rows.map(line),
-        totalRow
+    const prefs = getCompanyPrefs();
+    const company = data.company || prefs.companyName || "Kurumsal Puantaj";
+    const B = v => ({ v, s: "bold" }), M = v => ({ v: Math.round((Number(v) || 0) * 100) / 100, s: "money" }), N = v => ({ v: Number(v) || 0, s: "num" });
+    const BM = v => ({ v: Math.round((Number(v) || 0) * 100) / 100, s: "boldMoney" }), BN = v => ({ v: Number(v) || 0, s: "boldNum" });
+    const header = ["Çalışan","Görev","Ekip","Şantiye","Çalıştı","Yarım gün","Gelmedi","İzinli","Raporlu","Toplam gün","Pazar/tatil gün","Fazla mesai (saat)","Yevmiye","Yevmiye tutarı","Pazar/tatil farkı","Mesai tutarı","Prim","Kesinti","Hak ediş","Ödenen","Fark"].map(B);
+    const rows = [
+        [{ v: company, s: "title" }],
+        [`Puantaj Raporu · ${r.label} (${r.startKey} – ${r.endKey})`],
+        [prefs.address || "", "", "", prefs.phone || ""],
+        [],
+        header,
+        ...r.rows.map(x => [x.name, x.role, x.team, x.site, N(x.worked), N(x.half), N(x.absent), N(x.leave), N(x.report), N(x.days), N(x.premiumDays), N(x.overtimeHours),
+            M(x.dailyWage), M(x.wageEarned), M(x.premiumEarned), M(x.overtimeEarned), M(x.bonus), M(x.deduction), M(x.earned), M(x.paid), M(x.remaining)]),
+        [B("TOPLAM"), B(""), B(""), B(""), BN(r.totals.worked), BN(r.totals.half), BN(r.totals.absent), BN(r.totals.leave), BN(r.totals.report), BN(r.totals.days), BN(r.totals.premiumDays), BN(r.totals.overtimeHours),
+            B(""), BM(r.totals.wageEarned), BM(r.totals.premiumEarned), BM(r.totals.overtimeEarned), BM(r.totals.bonus), BM(r.totals.deduction), BM(r.totals.earned), BM(r.totals.paid), BM(r.totals.remaining)]
     ];
-    const fileName = `puantaj-${r.startKey}_${r.endKey}.csv`;
-    const text = "﻿" + lines.join("\r\n");
-    if(window.PuantajNative){ window.PuantajNative.saveText(fileName, "text/csv", text); return; }
-    const blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob); const a = document.createElement("a");
-    a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    if(prefs.preparedBy || prefs.approvedBy){
+        rows.push([], [], ["Hazırlayan", "", "", "", "", "", "", "", "", "Onaylayan"], [prefs.preparedBy || "", "", "", "", "", "", "", "", "", prefs.approvedBy || ""]);
+    }
+
+    const team = new Map();
+    r.rows.forEach(x => { const g = team.get(x.team) || { site: x.site, days: 0, earned: 0, paid: 0 }; g.days += x.days; g.earned += x.earned; g.paid += x.paid; team.set(x.team, g); });
+    const teamRows = [[{ v: "Ekip Özeti", s: "title" }], [], ["Ekip","Şantiye","Gün","Hak ediş","Ödenen","Fark"].map(B),
+        ...[...team.entries()].map(([name, g]) => [name, g.site, N(g.days), M(g.earned), M(g.paid), M(g.earned - g.paid)])];
+
+    const fileName = `puantaj-${r.startKey}_${r.endKey}.xlsx`;
+    const downloaded = PuantajCommon.saveXlsx(fileName, [
+        { name: "Puantaj", rows, cols: [22,16,16,18,9,9,9,8,8,10,12,12,13,15,14,13,11,11,15,15,15] },
+        { name: "Ekipler", rows: teamRows, cols: [22,20,10,15,15,15] }
+    ]);
+    if(downloaded) showAppNotice("Excel dosyası indirildi.", { title: "Rapor Hazır" });
 }
 
 function buildReportHtml(r, withButton){
-    const company = data.company || "Kurumsal Puantaj";
+    const prefs = getCompanyPrefs();
+    const company = data.company || prefs.companyName || "Kurumsal Puantaj";
     const rows = r.rows.map(x => `<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.team)}</td><td>${escapeHtml(x.site)}</td>
         <td>${formatNumberTR(x.days)}</td><td>${x.absent}</td><td>${x.leave + x.report}</td><td>${formatNumberTR(x.overtimeHours)}</td>
         <td>${moneyTL(x.earned)}</td><td>${moneyTL(x.paid)}</td><td>${moneyTL(x.remaining)}</td></tr>`).join("");
     const t = r.totals;
+    const logo = typeof prefs.logo === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(prefs.logo)
+        ? `<img class="logo" src="${prefs.logo}" alt="">` : "";
+    const contact = [prefs.address, prefs.phone].filter(Boolean).map(escapeHtml).join(" · ");
+    const signature = `<div class="sign">
+            <div><span>Hazırlayan</span><b>${escapeHtml(prefs.preparedBy || "")}</b><i>İmza</i></div>
+            <div><span>Onaylayan</span><b>${escapeHtml(prefs.approvedBy || "")}</b><i>İmza</i></div>
+        </div>`;
+    const today = new Date().toLocaleDateString("tr-TR");
     return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Puantaj Raporu</title>
-        <style>body{font-family:Arial,sans-serif;padding:24px;color:#18202a;font-size:12px}h1{margin:0 0 6px;font-size:20px}p{color:#555}
-        table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f1f3f6}
-        tfoot td{font-weight:bold;background:#f8fafc}@media print{button{display:none}}</style></head><body>
-        <h1>${escapeHtml(company)}</h1><p>Puantaj Raporu · ${escapeHtml(r.label)} (${r.startKey} – ${r.endKey})</p>
+        <style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;padding:0 4px;color:#18202a;font-size:11px}
+        .head{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:3px solid #1769ed}
+        .logo{max-height:58px;max-width:150px;object-fit:contain}.head h1{margin:0;font-size:20px}.head p{margin:3px 0 0;color:#555}
+        .meta{display:flex;justify-content:space-between;margin:10px 0 4px;color:#333}
+        table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #cfd6e0;padding:5px;text-align:left}th{background:#e8eef8}
+        tbody tr:nth-child(even){background:#f8fafc}tfoot td{font-weight:bold;background:#e8eef8}
+        .sign{display:flex;justify-content:space-between;gap:40px;margin-top:34px}.sign div{flex:1;max-width:260px;text-align:center}
+        .sign span{display:block;font-weight:bold}.sign b{display:block;min-height:16px;margin:4px 0 30px;font-weight:normal}.sign i{display:block;border-top:1px solid #333;padding-top:4px;font-style:normal;color:#555}
+        .foot{margin-top:18px;color:#888;font-size:9px}@media print{button{display:none}}</style></head><body>
+        <div class="head">${logo}<div><h1>${escapeHtml(company)}</h1>${contact ? `<p>${contact}</p>` : ""}</div></div>
+        <div class="meta"><b>Puantaj Raporu · ${escapeHtml(r.label)}</b><span>${r.startKey} – ${r.endKey} · Düzenlenme: ${today}</span></div>
         ${withButton ? '<button onclick="window.print()">PDF olarak kaydet / Yazdır</button>' : ""}
         <table><thead><tr><th>Çalışan</th><th>Ekip</th><th>Şantiye</th><th>Gün</th><th>Gelmedi</th><th>İzinli / Raporlu</th><th>Mesai (sa)</th><th>Hak ediş</th><th>Ödenen</th><th>Fark</th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="3">TOPLAM</td><td>${formatNumberTR(t.days)}</td><td>${t.absent}</td><td>${t.leave + t.report}</td><td>${formatNumberTR(t.overtimeHours)}</td><td>${moneyTL(t.earned)}</td><td>${moneyTL(t.paid)}</td><td>${moneyTL(t.remaining)}</td></tr></tfoot>
-        </table></body></html>`;
+        </table>${signature}<div class="foot">Puantaj uygulaması ile hazırlanmıştır.</div></body></html>`;
 }
 
 function printReportPDF(){
@@ -445,7 +489,7 @@ function loadData(){
 /* VERİ SÜRÜMÜ / GÜNCELLEME
    Eski sürümlerin kayıtları silinmez; yalnızca eksik alanlar tamamlanır. */
 
-const DATA_SCHEMA_VERSION = 2;
+const DATA_SCHEMA_VERSION = 3;
 
 function migrateData(){
 
@@ -457,6 +501,10 @@ function migrateData(){
     ["sites","teams","workers","payments"].forEach(key => {
         if(!Array.isArray(data[key])) data[key] = [];
     });
+
+    data.payRules = PuantajCommon.normalizePayRules(data.payRules);
+    if(!Array.isArray(data.closedMonths)) data.closedMonths = [];
+    data.closedMonths = data.closedMonths.filter(m => /^\d{4}-\d{2}$/.test(m));
 
     data.workers.forEach(worker => {
         if(!worker || typeof worker !== "object") return;
@@ -488,7 +536,6 @@ function saveData(){
 
     );
     if (window.PuantajAds) window.PuantajAds.completedPuantajAction();
-
 }
 
 
@@ -735,6 +782,8 @@ function saveModal(){
         return;
     }
 
+    const paymentKey = /^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? dateValue : dateKeyOf(new Date());
+    if(!ensureMonthOpen(paymentKey)) return;
     if(!Number.isFinite(amount) || amount <= 0){
         showAppNotice("Lütfen 0'dan büyük geçerli bir ödeme tutarı girin.", {title: "Ödeme Bilgisi Eksik", type: "error"});
         return;
@@ -1160,6 +1209,7 @@ function renderPaymentHistory() {
                     <small>Hak edilen: ${moneyTL(item.earned)} · Ödenen: ${moneyTL(item.paid)}</small>
                 </div>
                 <b class="${item.remaining > 0 ? "debtAmount" : "settledAmount"}">${moneyTL(item.remaining)}</b>
+                <button type="button" class="shareBtn" onclick="shareWorkerStatement('${item.worker.id}','all')" aria-label="${escapePaymentText(item.worker.name)} hesap dökümünü paylaş">📤</button>
             </article>`;
         });
         html += `</div>`;
@@ -1644,9 +1694,8 @@ function setWorkerStatus(
 
     if(!worker.attendance)
         worker.attendance={};
-
-
     const dateKey = getTeamDateKey();
+    if(!ensureMonthOpen(dateKey)) return;
 
     // Aynı duruma tekrar dokunmak işareti kaldırır (yanlış girişi geri almak için).
     if(worker.attendance[dateKey] === status)
@@ -1656,6 +1705,7 @@ function setWorkerStatus(
 
 
     saveData();
+    PuantajCommon.markEntryToday(dateKey);
 
     renderTeamDetail();
 
@@ -1665,8 +1715,8 @@ function setWorkerStatus(
 /* İŞARETLENMEYENLERİ TOPLU "ÇALIŞTI" YAP */
 
 function markUnmarkedWorked(){
-
     const dateKey = getTeamDateKey();
+    if(!ensureMonthOpen(dateKey)) return;
     const workers = data.workers.filter(w => w.teamId === currentTeamId);
     let changed = 0;
 
@@ -1681,6 +1731,7 @@ function markUnmarkedWorked(){
     if(changed === 0) return;
 
     saveData();
+    PuantajCommon.markEntryToday(dateKey);
     renderTeamDetail();
 
 }
@@ -1725,9 +1776,10 @@ function renderMonthlyCalendar(workers) {
         });
         const hasRecord = counts.worked + counts.absent + counts.leave > 0;
         const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === day;
-        const classes = ["calendarDay", day === selectedDay ? "selected" : "", isToday ? "today" : ""].filter(Boolean).join(" ");
+        const holiday = PuantajCommon.holidayName(key, (data.payRules || {}).extraHolidays);
+        const classes = ["calendarDay", day === selectedDay ? "selected" : "", isToday ? "today" : "", holiday ? "holiday" : ""].filter(Boolean).join(" ");
         const dots = hasRecord ? `<span class="calendarDots">${counts.worked ? '<i class="dotWorked"></i>' : ''}${counts.absent ? '<i class="dotAbsent"></i>' : ''}${counts.leave ? '<i class="dotLeave"></i>' : ''}</span>` : '<span class="calendarDots"></span>';
-        cells += `<button type="button" class="${classes}" onclick="selectCalendarDay(${day})" aria-label="${day} ${title.textContent}">${day}${dots}</button>`;
+        cells += `<button type="button" class="${classes}" onclick="selectCalendarDay(${day})" aria-label="${day} ${title.textContent}${holiday ? " – " + holiday : ""}"${holiday ? ` title="${holiday}"` : ""}>${day}${dots}</button>`;
     }
     grid.innerHTML = cells;
 }
@@ -1758,6 +1810,23 @@ function renderTeamDetail(){
 
 
     renderMonthlyCalendar(workers);
+
+    const dayKey = getTeamDateKey();
+    const info = document.getElementById("teamDayInfo");
+    if(info){
+        const holiday = PuantajCommon.holidayName(dayKey, (data.payRules || {}).extraHolidays);
+        const sunday = PuantajCommon.isSunday(dayKey);
+        const mult = PuantajCommon.dayMultiplier(dayKey, data.payRules);
+        const parts = [];
+        if(isMonthClosed(dayKey)) parts.push(`🔒 ${monthLabel(monthKeyOf(dayKey))} kapatıldı; bu gün değiştirilemez.`);
+        if(holiday) parts.push(`🎉 ${holiday}`);
+        else if(sunday) parts.push("Pazar günü");
+        if(mult > 1) parts.push(`yevmiye ${formatNumberTR(mult)} kat`);
+        info.textContent = parts.join(" · ");
+        info.hidden = parts.length === 0;
+        info.classList.toggle("closed", isMonthClosed(dayKey));
+    }
+    document.getElementById("teamDetail")?.classList.toggle("monthClosed", isMonthClosed(dayKey));
 
     let worked=0;
     let absent=0;
@@ -2050,9 +2119,11 @@ function showAppNotice(message, options = {}) {
 }
 
 function backupData() {
+  const prefs = getCompanyPrefs();
   const backup = {
     backupDate: new Date().toISOString(),
-    data: data
+    data: data,
+    brand: { logo: prefs.logo || "", phone: prefs.phone || "", address: prefs.address || "", preparedBy: prefs.preparedBy || "", approvedBy: prefs.approvedBy || "" }
   };
 
   if(window.PuantajNative){ window.PuantajNative.saveText("puantaj-yedek-"+new Date().toISOString().slice(0,10)+".json", "application/json", JSON.stringify(backup,null,2)); return; }
@@ -2111,7 +2182,7 @@ function restoreData(event) {
           type: "confirm",
           okText: "Devam Et",
           cancelText: "İptal",
-          onOk: () => restoreMergedData(restored)
+          onOk: () => restoreMergedData(restored, backup.brand)
         }
       );
     } catch (error) {
@@ -2125,7 +2196,7 @@ function restoreData(event) {
   reader.readAsText(file);
 }
 
-function restoreMergedData(restored) {
+function restoreMergedData(restored, brand) {
       // Yedek verilerini mevcut kayıtlarla birleştir; mevcut kayıtları silme.
       const merged = { ...data };
       ["sites", "teams", "workers", "payments"].forEach(key => {
@@ -2143,6 +2214,14 @@ function restoreMergedData(restored) {
       });
       // Yedekteki şirket adı yalnızca mevcut ad boşsa alınır.
       if (!merged.company) merged.company = restored.company || "";
+      merged.closedMonths = [...new Set([...(data.closedMonths || []), ...(Array.isArray(restored.closedMonths) ? restored.closedMonths : [])])];
+      if (!data.payRules || (data.payRules.sundayMultiplier === 1 && data.payRules.holidayMultiplier === 1 && !data.payRules.extraHolidays.length))
+        merged.payRules = PuantajCommon.normalizePayRules(restored.payRules);
+      if (brand && typeof brand === "object") {
+        const prefs = getCompanyPrefs();
+        ["logo","phone","address","preparedBy","approvedBy"].forEach(k => { if (!prefs[k] && typeof brand[k] === "string") prefs[k] = brand[k]; });
+        localStorage.setItem("kurumsalPuantajSettings", JSON.stringify(prefs));
+      }
 
       data = merged;
       migrateData();
@@ -2160,10 +2239,12 @@ function setWorkerOvertime(workerId, value){
     if(!worker) return;
     if(!worker.overtime || typeof worker.overtime !== "object") worker.overtime = {};
     const key = getTeamDateKey();
+    if(!ensureMonthOpen(key)){ renderTeamDetail(); return; }
     const hours = Math.min(24, Math.max(0, Number(String(value).replace(",", ".")) || 0));
     if(hours > 0) worker.overtime[key] = hours;
     else delete worker.overtime[key];
     saveData();
+    PuantajCommon.markEntryToday(key);
 }
 
 
@@ -2173,6 +2254,7 @@ function copyPreviousDay(){
     const current = new Date(teamDate);
     const prev = new Date(current); prev.setDate(current.getDate() - 1);
     const key = dateKeyOf(current), prevKey = dateKeyOf(prev);
+    if(!ensureMonthOpen(key)) return;
     let copied = 0;
     data.workers.filter(w => w.teamId === currentTeamId).forEach(worker => {
         if(!worker.attendance) worker.attendance = {};
@@ -2187,6 +2269,7 @@ function copyPreviousDay(){
         return;
     }
     saveData();
+    PuantajCommon.markEntryToday(key);
     renderTeamDetail();
 }
 
@@ -2196,6 +2279,7 @@ function copyPreviousDay(){
 function deletePayment(paymentId){
     const payment = (data.payments || []).find(p => p.id === paymentId);
     if(!payment) return;
+    if(!ensureMonthOpen(paymentDateKey(payment))) return;
     const worker = data.workers.find(w => w.id === payment.workerId);
     showAppNotice(`${worker ? worker.name + " için " : ""}${moneyTL(payment.amount)} tutarındaki kayıt silinsin mi?`, {
         title: "Ödeme Kaydını Sil",
@@ -2207,6 +2291,105 @@ function deletePayment(paymentId){
             render();
         }
     });
+}
+
+
+/* AY KAPATMA */
+
+function monthKeyOf(dateKey){
+    return String(dateKey || "").slice(0, 7);
+}
+
+function isMonthClosed(dateKey){
+    return (data.closedMonths || []).includes(monthKeyOf(dateKey));
+}
+
+function monthLabel(monthKey){
+    return new Intl.DateTimeFormat("tr-TR", { month:"long", year:"numeric" }).format(dateFromKey(monthKey + "-01"));
+}
+
+/* Kapalı aydaki bir kaydı değiştirmeye çalışınca uyarır. true: değişiklik yapılabilir. */
+function ensureMonthOpen(dateKey){
+    if(!dateKey || !isMonthClosed(dateKey)) return true;
+    showAppNotice(`${monthLabel(monthKeyOf(dateKey))} kapatıldı. Bu aydaki puantaj ve ödemeler değiştirilemez. Değişiklik için Raporlar > Aylık ekranından ayı yeniden açın.`, { title: "Ay Kapalı", type: "error" });
+    return false;
+}
+
+function toggleMonthClosed(monthKey){
+    if(!/^\d{4}-\d{2}$/.test(monthKey)) return;
+    const closed = (data.closedMonths || []).includes(monthKey);
+    const label = monthLabel(monthKey);
+    showAppNotice(closed
+        ? `${label} yeniden açılsın mı? Açık ayda puantaj ve ödemeler değiştirilebilir.`
+        : `${label} kapatılsın mı? Kapalı ayda puantaj, mesai ve ödemeler değiştirilemez; hesaplar sabit kalır. İstediğiniz zaman yeniden açabilirsiniz.`, {
+        title: closed ? "Ayı Yeniden Aç" : "Ayı Kapat",
+        type: "confirm",
+        okText: closed ? "Aç" : "Kapat",
+        onOk: () => {
+            if(closed) data.closedMonths = data.closedMonths.filter(m => m !== monthKey);
+            else data.closedMonths = [...(data.closedMonths || []), monthKey].sort();
+            saveData();
+            renderReport();
+            if(currentTeamId) renderTeamDetail();
+        }
+    });
+}
+
+
+/* FİRMA BİLGİLERİ (ayarlar) */
+
+function getCompanyPrefs(){
+    try {
+        const p = JSON.parse(localStorage.getItem("kurumsalPuantajSettings") || "{}");
+        return p && typeof p === "object" ? p : {};
+    } catch(e) { return {}; }
+}
+
+
+/* HESAP DÖKÜMÜ PAYLAŞ (WhatsApp vb.) */
+
+function buildWorkerStatement(worker, startKey, endKey, label){
+    const s = workerPeriodSummary(worker, startKey, endKey);
+    const team = data.teams.find(t => t.id === worker.teamId);
+    const site = team ? data.sites.find(x => x.id === team.siteId) : null;
+    const company = data.company || getCompanyPrefs().companyName || "";
+    const n = v => formatNumberTR(v);
+    const lines = [
+        `*${worker.name || "Çalışan"} - Hesap Dökümü*`,
+        company ? company : null,
+        `Dönem: ${label || "Tüm kayıtlar"}`,
+        site || team ? `Şantiye / Ekip: ${site ? site.name : "-"} / ${team ? team.name : "-"}` : null,
+        "",
+        `Çalıştığı gün: ${n(s.days)}` + (s.half ? ` (${s.half} yarım gün dahil)` : ""),
+        s.absent ? `Gelmediği gün: ${s.absent}` : null,
+        (s.leave || s.report) ? `İzinli / Raporlu: ${s.leave} / ${s.report}` : null,
+        `Yevmiye: ${moneyTL(worker.dailyWage)}`,
+        `Yevmiye tutarı: ${moneyTL(s.wageEarned)}` + (s.premiumEarned ? ` (Pazar/tatil farkı ${moneyTL(s.premiumEarned)} dahil)` : ""),
+        s.overtimeHours ? `Fazla mesai: ${n(s.overtimeHours)} saat = ${moneyTL(s.overtimeEarned)}` : null,
+        s.bonus ? `Prim: +${moneyTL(s.bonus)}` : null,
+        s.deduction ? `Kesinti: −${moneyTL(s.deduction)}` : null,
+        `*Hak ediş: ${moneyTL(s.earned)}*`,
+        `Ödenen (maaş + avans): ${moneyTL(s.paid)}`,
+        `*Kalan: ${moneyTL(s.remaining)}*`,
+        "",
+        "Puantaj uygulaması ile hazırlanmıştır."
+    ];
+    return lines.filter(l => l !== null).join("\n");
+}
+
+async function shareWorkerStatement(workerId, scope){
+    const worker = data.workers.find(w => w.id === workerId);
+    if(!worker) return;
+    let text;
+    if(scope === "report"){
+        const r = getReportRange();
+        text = buildWorkerStatement(worker, r.startKey, r.endKey, getReportLabel(r));
+    } else {
+        text = buildWorkerStatement(worker, "", "", "Tüm kayıtlar");
+    }
+    const result = await PuantajCommon.shareText(text, worker.name + " - Hesap Dökümü");
+    if(result === "clipboard") showAppNotice("Hesap dökümü panoya kopyalandı. WhatsApp'ta yapıştırarak gönderebilirsiniz.", { title: "Kopyalandı" });
+    else if(result === "failed") showAppNotice("Paylaşma bu cihazda desteklenmiyor.", { title: "Paylaşılamadı", type: "error" });
 }
 
 
