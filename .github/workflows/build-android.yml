@@ -4,6 +4,11 @@ name: Puantaj - Bireysel ve Kurumsal APK ve AAB
 
 on:
   workflow_dispatch:
+    inputs:
+      r8:
+        description: "Deneme: R8 kod küçültmeyi aç (yalnızca elle başlatılan derlemelerde)"
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -275,6 +280,12 @@ jobs:
           cp MainActivity.java \
             android/app/src/main/java/com/ediptan/kurumsalpuantaj/MainActivity.java
 
+      - name: Deneme R8 ayari
+        if: ${{ inputs.r8 }}
+        run: |
+          sed -i 's/minifyEnabled false/minifyEnabled true/; s/shrinkResources false/shrinkResources true/' android/app/build.gradle
+          grep -n "minifyEnabled\|shrinkResources" android/app/build.gradle
+
       - name: Temiz build
         working-directory: android
         run: |
@@ -333,6 +344,22 @@ jobs:
             exit 1
           fi
           echo "Kopru metotlari korunmus."
+
+      - name: KVM'yi etkinlestir
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulatorde acilis testi (release APK)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/scripts/smoke-test.sh android/app/build/outputs/apk/release/app-release.apk
 
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
