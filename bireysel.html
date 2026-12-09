@@ -1555,6 +1555,7 @@ class="modal">
         <label class="settingCheck"><input id="indReminderOn" type="checkbox"> O gün puantaj girilmediyse bildirim gönder</label>
         <label class="settingLabel" for="indReminderTime">Saat</label>
         <input id="indReminderTime" class="employeeInput" type="time" value="18:00">
+        <div id="indReminderStatus" class="modalText" style="white-space:pre-line;font-size:12px" hidden></div>
         <button class="cancelButton" type="button" onclick="if(!PuantajCommon.testReminder()) showToast('Bildirim yalnızca Android uygulamasında çalışır.')">🔔 Deneme bildirimi gönder</button>
         <div class="modalButtons">
             <button class="cancelButton" onclick="closeIndividualSettings()">İptal</button>
@@ -2831,6 +2832,9 @@ function openIndividualSettings(){
     const reminder = PuantajCommon.getReminder();
     document.getElementById("indReminderOn").checked = reminder.enabled;
     document.getElementById("indReminderTime").value = reminder.time;
+    const status = PuantajCommon.reminderStatusText();
+    document.getElementById("indReminderStatus").textContent = status;
+    document.getElementById("indReminderStatus").hidden = !status;
     document.getElementById("individualSettingsModal").classList.add("show");
 }
 

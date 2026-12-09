@@ -1,3 +1,16 @@
+Puantaj 1.2.1 (25)
+
+Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 182 karakter):
+
+Hatırlatma ayarına durum bilgisi eklendi: sıradaki hatırlatma saati, izinler ve son çalışma sonucu görünür. Uygulama boyutu küçültüldü ve performans iyileştirildi. Hata düzeltmeleri.
+
+Ayrıntılar:
+- Hatırlatma durum satırı (Ayarlar > Günlük Hatırlatma): sıradaki hatırlatma (tam saat / gecikebilir), tam saat ve bildirim izni, son çalışma zamanı ve sonucu (gösterildi / bugün kayıt girildiği için atlandı / gösterilemedi: neden).
+- R8 kod küçültme açıldı (Play Console "DEX kodu optimizasyonu" uyarısı). 1.1.0 (22) derlemesindeki açılış çökmesinin sebebi (reklam kütüphanesinin kullandığı WorkManager/Room sınıflarının silinmesi) koruma kuralları ve güncel WorkManager ile giderildi.
+- Her derlemede release APK emülatörde açılış, arka plandan dönüş ve kapatıp yeniden açma adımlarıyla test ediliyor; web-Android köprü metotları dexdump ile doğrulanıyor.
+
+----- Önceki sürüm -----
+
 Puantaj 1.2.0 (24)
 
 Google Play "Bu sürümdeki yenilikler" metni (Türkçe, 500 karakter sınırı, 263 karakter):

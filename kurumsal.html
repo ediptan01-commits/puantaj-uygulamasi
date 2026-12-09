@@ -579,6 +579,7 @@
             <input id="settingsReminderTime" type="time" value="18:00">
             <button type="button" class="logoBtn" onclick="if(!PuantajCommon.testReminder()) showAppNotice('Bildirim yalnızca Android uygulamasında çalışır.', { title: 'Hatırlatma' })">🔔 Deneme bildirimi gönder</button>
             <p class="settingsDescription" id="settingsReminderNote">Bildirim yalnızca Android uygulamasında çalışır.</p>
+            <p class="settingsDescription" id="settingsReminderStatus" style="white-space:pre-line" hidden></p>
         </div>
         <div class="settingsSection">
             <h3>🎨 Görünüm</h3>
@@ -630,6 +631,9 @@
         const reminder = PuantajCommon.getReminder();
         document.getElementById("settingsReminderOn").checked = reminder.enabled;
         document.getElementById("settingsReminderTime").value = reminder.time;
+        const status = PuantajCommon.reminderStatusText();
+        document.getElementById("settingsReminderStatus").textContent = status;
+        document.getElementById("settingsReminderStatus").hidden = !status;
         document.getElementById("settingsModal").classList.add("show");
     }
 

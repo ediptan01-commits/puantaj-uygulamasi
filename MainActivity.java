@@ -416,6 +416,26 @@ private void setupBilling() {
                 } catch (Exception error) { notice("Hatırlatma ayarlanamadı."); }
             });
         }
+        @JavascriptInterface public String reminderStatus() {
+            try {
+                SharedPreferences p = reminderPrefs(MainActivity.this);
+                AlarmManager alarms = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("enabled", p.getBoolean("enabled", false));
+                o.put("hour", p.getInt("hour", 18));
+                o.put("minute", p.getInt("minute", 0));
+                o.put("exactAllowed", Build.VERSION.SDK_INT < 31 || (alarms != null && alarms.canScheduleExactAlarms()));
+                o.put("notificationsAllowed", notificationsAllowed(MainActivity.this)
+                    && (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED));
+                o.put("nextAt", p.getLong("nextAt", 0));
+                o.put("nextExact", p.getBoolean("nextExact", false));
+                o.put("lastFired", p.getLong("lastFired", 0));
+                o.put("lastResult", p.getString("lastResult", ""));
+                o.put("lastEntry", p.getString("lastEntry", ""));
+                o.put("today", todayKey());
+                return o.toString();
+            } catch (Exception error) { return "{}"; }
+        }
         @JavascriptInterface public void testReminder() {
             runOnUiThread(() -> {
                 try {
@@ -568,7 +588,7 @@ private void setupBilling() {
         PendingIntent pi = reminderIntent(context);
         alarms.cancel(pi);
         SharedPreferences prefs = reminderPrefs(context);
-        if (!prefs.getBoolean("enabled", false)) return;
+        if (!prefs.getBoolean("enabled", false)) { prefs.edit().putLong("nextAt", 0).apply(); return; }
         Calendar next = Calendar.getInstance();
         next.set(Calendar.HOUR_OF_DAY, prefs.getInt("hour", 18));
         next.set(Calendar.MINUTE, prefs.getInt("minute", 0));
@@ -582,15 +602,18 @@ private void setupBilling() {
             if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
             else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
         } catch (SecurityException e) {
+            exact = false;
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
         }
+        prefs.edit().putLong("nextAt", next.getTimeInMillis()).putBoolean("nextExact", exact).apply();
     }
 
-    static void showReminder(Context context, String text) {
+    /** Bildirimi gösterir; gösterilemediyse nedenini döner (null: gösterildi). */
+    static String showReminder(Context context, String text) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
+        if (manager == null) return "bildirim servisi yok";
         if (Build.VERSION.SDK_INT >= 33
-            && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+            && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return "bildirim izni yok";
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(REMINDER_CHANNEL, "Günlük puantaj hatırlatması", NotificationManager.IMPORTANCE_DEFAULT);
             manager.createNotificationChannel(channel);
@@ -607,6 +630,7 @@ private void setupBilling() {
             .setContentIntent(content)
             .setAutoCancel(true);
         manager.notify(73, builder.build());
+        return notificationsAllowed(context) ? null : "bildirimler kapalı";
     }
 
     /** Hatırlatma alarmı ve telefon yeniden başladığında alarmı yeniden kurma. */
@@ -620,11 +644,21 @@ private void setupBilling() {
                     return;
                 }
                 SharedPreferences prefs = reminderPrefs(context);
-                if (!prefs.getBoolean("enabled", false)) return;
-                scheduleReminder(context); // yarın için
-                if (todayKey().equals(prefs.getString("lastEntry", ""))) return;
-                showReminder(context, "Bugünün puantajını henüz girmediniz.");
-            } catch (Exception ignored) { }
+                String result;
+                if (!prefs.getBoolean("enabled", false)) result = "hatırlatma kapalı";
+                else {
+                    scheduleReminder(context); // yarın için
+                    if (todayKey().equals(prefs.getString("lastEntry", ""))) result = "bugün kayıt girildiği için atlandı";
+                    else {
+                        String error = showReminder(context, "Bugünün puantajını henüz girmediniz.");
+                        result = error == null ? "bildirim gösterildi" : "gösterilemedi: " + error;
+                    }
+                }
+                prefs.edit().putLong("lastFired", System.currentTimeMillis()).putString("lastResult", result).apply();
+            } catch (Exception error) {
+                try { reminderPrefs(context).edit().putLong("lastFired", System.currentTimeMillis())
+                    .putString("lastResult", "hata: " + error).apply(); } catch (Exception ignored) { }
+            }
         }
     }
 }

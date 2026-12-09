@@ -231,6 +231,21 @@ test("hatırlatma: açılış ve ayar kaydı 'bugün girildi' sayılmaz, bugün�
   await context.close();
 });
 
+test("hatırlatma durumu ayarlarda okunur biçimde görünür", async () => {
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
+  const text = await page.evaluate(() => {
+    window.PuantajNative = { reminderStatus: () => JSON.stringify({ enabled: true, nextAt: new Date(2026, 11, 10, 18, 5).getTime(), nextExact: true,
+      exactAllowed: true, notificationsAllowed: false, lastFired: 0, lastResult: "", lastEntry: "", today: "2026-12-09" }) };
+    openSettings();
+    return document.getElementById("settingsReminderStatus").textContent;
+  });
+  assert.match(text, /Sıradaki hatırlatma: 10\.12 18:05 \(tam saat\)/);
+  assert.match(text, /Bildirim izni: YOK/);
+  assert.match(text, /henüz çalışmadı/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("antetli PDF: logo, firma ve imza alanları", async () => {
   const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const { page, context } = await openPage("kurumsal.html", {
