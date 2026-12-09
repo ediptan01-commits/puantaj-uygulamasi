@@ -175,8 +175,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 25
-                  versionName "1.2.1"
+                  versionCode 26
+                  versionName "1.2.2"
               }
 
               signingConfigs {
@@ -370,7 +370,7 @@ jobs:
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.2.1
+          name: puantaj-android-v1.2.2
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -386,7 +386,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.2.1"
+          TAG="v1.2.2"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
@@ -413,7 +413,7 @@ jobs:
 
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Puantaj 1.2.1 - Kod kucultme (R8) ve hatirlatma durumu" \
+              --title "Puantaj 1.2.2 - Excel, antetli PDF, ay kapatma, hatirlatma, R8" \
               --generate-notes \
               "${FILES[@]}"
           fi
