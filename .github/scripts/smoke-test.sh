@@ -7,13 +7,17 @@ APK="$1"
 PKG="com.ediptan.kurumsalpuantaj"
 
 enc() { sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
-launch() { adb shell am start -W -n "$PKG/.MainActivity" 2>&1 | tr -d '\r'; }
+LAST_LAUNCH=""
+launch() { LAST_LAUNCH="$(adb shell am start -W -n "$PKG/.MainActivity" 2>&1 | tr -d '\r')"; echo "$LAST_LAUNCH"; }
 
 fail() {
   local step="$1"
   local crash; crash="$(adb logcat -d -b crash 2>/dev/null)"
   local trace; trace="$(printf '%s' "$crash" | grep -A60 'FATAL EXCEPTION\|Fatal signal\|\*\*\* \*\*\*' | head -60)"
-  local log; log="$(adb logcat -d 2>/dev/null | grep -iE "$PKG|AndroidRuntime|ActivityManager.*(kurumsal|Killing|died|ANR)|ActivityTaskManager|DEBUG|libc" | tail -60)"
+  local log; log="$(adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|(ActivityManager|ActivityTaskManager|libc|DEBUG).*kurumsalpuantaj|kurumsalpuantaj.*(died|crash|Exception)" | tail -40)"
+  local ps; ps="$(adb shell ps -A 2>/dev/null | grep -i kurumsal | tr -d '\r')"
+  local top; top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | head -3 | tr -d '\r')"
+  log="$(printf 'am start:\n%s\nps:\n%s\nÖn plandaki ekran:\n%s\nKayıtlar:\n%s' "$LAST_LAUNCH" "$ps" "$top" "$log")"
   echo "$crash"; echo "$log"
   echo "::error title=Emülatör testi: $step::$(printf 'Çökme: %s\n---- Son kayıtlar ----\n%s' "${trace:-yok}" "$log" | enc)"
   exit 1
