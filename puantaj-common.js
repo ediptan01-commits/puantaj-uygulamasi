@@ -261,11 +261,27 @@
     return false;
   }
 
+  /** Hatırlatmanın telefondaki durumunu okunur metin olarak döner (Android dışında boş). */
+  function reminderStatusText() {
+    if (!window.PuantajNative || typeof window.PuantajNative.reminderStatus !== "function") return "";
+    let s;
+    try { s = JSON.parse(window.PuantajNative.reminderStatus() || "{}"); } catch (e) { return ""; }
+    const two = n => String(n).padStart(2, "0");
+    const at = ms => { const d = new Date(ms); return `${two(d.getDate())}.${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+    const lines = [];
+    if (!s.enabled) lines.push("Hatırlatma telefonda kapalı.");
+    else lines.push("Sıradaki hatırlatma: " + (s.nextAt ? at(s.nextAt) + (s.nextExact ? " (tam saat)" : " (telefon geciktirebilir)") : "kurulmadı"));
+    lines.push("Tam saat izni: " + (s.exactAllowed ? "var" : "YOK") + " · Bildirim izni: " + (s.notificationsAllowed ? "var" : "YOK"));
+    lines.push("Son çalışma: " + (s.lastFired ? at(s.lastFired) + " – " + (s.lastResult || "") : "henüz çalışmadı"));
+    if (s.lastEntry && s.lastEntry === s.today) lines.push("Bugünün puantajı girildi; bugün hatırlatma gösterilmez.");
+    return lines.join("\n");
+  }
+
   window.PuantajCommon = {
     dateKey, parseKey,
     holidayName, isSunday, parseExtraHolidays, normalizePayRules, dayMultiplier,
     buildXlsx, saveXlsx, saveBytes, bytesToBase64, XLSX_MIME,
     shareText,
-    getReminder, setReminder, markEntryToday, testReminder
+    getReminder, setReminder, markEntryToday, testReminder, reminderStatusText
   };
 })();
