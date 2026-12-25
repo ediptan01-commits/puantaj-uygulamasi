@@ -580,6 +580,7 @@
             <button type="button" class="logoBtn" onclick="if(!PuantajCommon.testReminder()) showAppNotice('Bildirim yalnızca Android uygulamasında çalışır.', { title: 'Hatırlatma' })">🔔 Deneme bildirimi gönder</button>
             <p class="settingsDescription" id="settingsReminderNote">Bildirim yalnızca Android uygulamasında çalışır.</p>
             <p class="settingsDescription" id="settingsReminderStatus" style="white-space:pre-line" hidden></p>
+            <p class="settingsDescription" id="settingsAdStatus" style="white-space:pre-line" hidden></p>
         </div>
         <div class="settingsSection">
             <h3>🎨 Görünüm</h3>
@@ -634,6 +635,9 @@
         const status = PuantajCommon.reminderStatusText();
         document.getElementById("settingsReminderStatus").textContent = status;
         document.getElementById("settingsReminderStatus").hidden = !status;
+        const adStatus = PuantajCommon.adStatusText();
+        document.getElementById("settingsAdStatus").textContent = adStatus;
+        document.getElementById("settingsAdStatus").hidden = !adStatus;
         document.getElementById("settingsModal").classList.add("show");
     }
 

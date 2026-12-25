@@ -53,6 +53,13 @@ public class MainActivity extends Activity {
     private volatile boolean pro = true;
     private int actionCount = 0;
     private long lastFullAd = 0L;
+    // Reklam durumu (ayarlarda gösterilir) ve yeniden deneme
+    private boolean fullLoading = false;
+    private int fullFailures = 0;
+    private int bannerFailures = 0;
+    private String bannerState = "başlatılmadı";
+    private String fullState = "başlatılmadı";
+    private final android.os.Handler adHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private WebView webView;
     private WebView printView;
     private FrameLayout root;
@@ -291,12 +298,28 @@ private void setupBilling() {
                 lastFullAd = android.os.SystemClock.elapsedRealtime();
                 InterstitialAd current = fullAd;
                 fullAd = null;
+                fullState = "gösterildi";
                 current.setFullScreenContentCallback(new FullScreenContentCallback() {
                     @Override public void onAdDismissedFullScreenContent() { requestFullAd(); }
                     @Override public void onAdFailedToShowFullScreenContent(AdError error) { requestFullAd(); }
                 });
                 current.show(MainActivity.this);
             });
+        }
+        @JavascriptInterface public String adStatus() {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("entitlementKnown", entitlementKnown);
+                o.put("pro", pro);
+                o.put("canRequestAds", consentInformation != null && consentInformation.canRequestAds());
+                o.put("initialized", adsInitialized);
+                o.put("banner", bannerState);
+                o.put("full", fullState);
+                o.put("actions", actionCount);
+                long wait = lastFullAd == 0 ? 0 : 180000L - (android.os.SystemClock.elapsedRealtime() - lastFullAd);
+                o.put("cooldownSec", Math.max(0, wait / 1000));
+                return o.toString();
+            } catch (Exception error) { return "{}"; }
         }
     }
     private void setupAds() {
@@ -323,30 +346,49 @@ private void setupBilling() {
             bannerAd.setAdListener(new AdListener() {
                 @Override public void onAdLoaded() {
                     bannerLoaded = true;
+                    bannerFailures = 0;
+                    bannerState = "yüklendi";
                     updateAdState();
                 }
                 @Override public void onAdFailedToLoad(LoadAdError error) {
                     bannerLoaded = false;
                     bannerSlot.setVisibility(View.GONE);
                     setBottomSpace(0);
+                    bannerState = "hata " + error.getCode() + " (" + error.getMessage() + ")";
+                    // Tek bir hata yüzünden oturum boyunca banner kaybolmasın: artan aralıkla yeniden dene
+                    long delay = Math.min(30000L << Math.min(bannerFailures++, 4), 600000L);
+                    adHandler.postDelayed(() -> { if (!bannerLoaded) updateAdState(); }, delay);
                 }
             });
             bannerSlot.addView(bannerAd,
                 new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
             // Do not load any ad until Play Billing has confirmed this account is free.
             updateAdState();
+            requestFullAd();
         }));
     }
     private void requestFullAd() {
-        if (!entitlementKnown || pro || consentInformation == null ||
-                !consentInformation.canRequestAds() || fullAd != null) return;
+        if (!adsInitialized || !entitlementKnown || pro || consentInformation == null ||
+                !consentInformation.canRequestAds() || fullAd != null || fullLoading) return;
+        fullLoading = true;
+        fullState = "yükleniyor";
         InterstitialAd.load(this, FULL_AD, new AdRequest.Builder().build(),
             new InterstitialAdLoadCallback() {
                 @Override public void onAdLoaded(InterstitialAd ad) {
-                    if (!entitlementKnown || pro) return;
+                    fullLoading = false;
+                    fullFailures = 0;
+                    if (!entitlementKnown || pro) { fullState = "PRO: gösterilmez"; return; }
                     fullAd = ad;
+                    fullState = "hazır";
                 }
-                @Override public void onAdFailedToLoad(LoadAdError error) { fullAd = null; }
+                @Override public void onAdFailedToLoad(LoadAdError error) {
+                    fullLoading = false;
+                    fullAd = null;
+                    fullState = "hata " + error.getCode() + " (" + error.getMessage() + ")";
+                    // Önceden tek hatadan sonra bir daha denenmiyordu; artık 30 sn'den 10 dk'ya kadar artan aralıkla denenir
+                    long delay = Math.min(30000L << Math.min(fullFailures++, 4), 600000L);
+                    adHandler.postDelayed(MainActivity.this::requestFullAd, delay);
+                }
             });
     }
     private void setBottomSpace(int pixels) {
@@ -367,6 +409,8 @@ private void setupBilling() {
             return;
         }
         if (!adsInitialized) { initializeAdsIfAllowed(); return; }
+        // Geçiş reklamı banner'dan bağımsız yüklenir (banner yüklenemese de çıkabilsin)
+        if (fullAd == null) requestFullAd();
         if (bannerAd == null) return;
         if (!bannerLoaded) {
             bannerAd.loadAd(new AdRequest.Builder().build());
@@ -374,7 +418,6 @@ private void setupBilling() {
         }
         bannerSlot.setVisibility(View.VISIBLE);
         setBottomSpace((int)(50 * getResources().getDisplayMetrics().density + 0.5f));
-        if (fullAd == null) requestFullAd();
     }
     private final class NativeFiles {
         @JavascriptInterface public void saveText(String name,String mime,String text) {

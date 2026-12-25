@@ -246,6 +246,27 @@ test("hatırlatma durumu ayarlarda okunur biçimde görünür", async () => {
   await context.close();
 });
 
+test("reklam durumu ayarlarda AdMob hata koduyla görünür", async () => {
+  const { page, context, errors } = await openPage("kurumsal.html", { kurumsalPuantaj: oldData() });
+  const text = await page.evaluate(() => {
+    window.PuantajAds = { completedPuantajAction() {}, adStatus: () => JSON.stringify({ entitlementKnown: true, pro: false, canRequestAds: true,
+      initialized: true, banner: "yüklendi", full: "hata 3 (No fill.)", actions: 2, cooldownSec: 0 }) };
+    openSettings();
+    return document.getElementById("settingsAdStatus").textContent;
+  });
+  assert.match(text, /Alt banner: yüklendi/);
+  assert.match(text, /Geçiş reklamı: hata 3 – reklam bulunamadı/);
+  assert.match(text, /şu an 2\/5/);
+  const proText = await page.evaluate(() => {
+    window.PuantajAds.adStatus = () => JSON.stringify({ entitlementKnown: true, pro: true });
+    openSettings();
+    return document.getElementById("settingsAdStatus").textContent;
+  });
+  assert.match(proText, /PRO aktif/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("antetli PDF: logo, firma ve imza alanları", async () => {
   const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const { page, context } = await openPage("kurumsal.html", {

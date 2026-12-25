@@ -175,8 +175,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 26
-                  versionName "1.2.2"
+                  versionCode 27
+                  versionName "1.2.3"
               }
 
               signingConfigs {
@@ -335,7 +335,7 @@ jobs:
           TMP=$(mktemp -d)
           unzip -q -o "$APK" 'classes*.dex' -d "$TMP"
           # JS'nin cagirdigi metot adlari release APK'da aynen bulunmali.
-          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction saveBase64 shareText setDailyReminder markEntryDone testReminder reminderStatus"
+          METHODS="saveText printHtml showPrivacyOptions isPro restorePurchases loadProPrices buyPro completedPuantajAction saveBase64 shareText setDailyReminder markEntryDone testReminder reminderStatus adStatus"
           for dex in "$TMP"/classes*.dex; do "$DEXDUMP" "$dex"; done > "$TMP/dump.txt"
           missing=0
           for m in $METHODS; do
@@ -370,7 +370,7 @@ jobs:
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.2.2
+          name: puantaj-android-v1.2.3
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -386,7 +386,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.2.2"
+          TAG="v1.2.3"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk
