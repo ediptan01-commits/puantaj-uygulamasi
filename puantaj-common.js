@@ -277,11 +277,32 @@
     return lines.join("\n");
   }
 
+  /** Reklamların telefondaki durumu (Android dışında boş). AdMob hata kodu sorunun kaynağını gösterir. */
+  function adStatusText() {
+    if (!window.PuantajAds || typeof window.PuantajAds.adStatus !== "function") return "";
+    let s;
+    try { s = JSON.parse(window.PuantajAds.adStatus() || "{}"); } catch (e) { return ""; }
+    if (!s.entitlementKnown) return "Reklam durumu: Google Play aboneliği kontrol ediliyor…";
+    if (s.pro) return "Reklam durumu: PRO aktif, reklam gösterilmez.";
+    const hint = t => {
+      const m = /^hata (\d+)/.exec(t || "");
+      if (!m) return t || "-";
+      const code = m[1];
+      const why = { "0": "AdMob iç hatası", "1": "geçersiz istek / reklam birimi", "2": "internet bağlantısı", "3": "reklam bulunamadı (AdMob hesabı veya uygulama onayı)" }[code];
+      return "hata " + code + (why ? " – " + why : "");
+    };
+    const lines = ["Reklam izni: " + (s.canRequestAds ? "var" : "YOK (gizlilik onayı verilmedi)") + " · Başlatıldı: " + (s.initialized ? "evet" : "hayır")];
+    lines.push("Alt banner: " + hint(s.banner));
+    lines.push("Geçiş reklamı: " + hint(s.full));
+    lines.push("Sıradaki geçiş reklamı: " + (s.cooldownSec > 0 ? Math.ceil(s.cooldownSec / 60) + " dk sonra, " : "") + "5 kayıttan sonra (şu an " + Math.min(s.actions || 0, 5) + "/5)");
+    return lines.join("\n");
+  }
+
   window.PuantajCommon = {
     dateKey, parseKey,
     holidayName, isSunday, parseExtraHolidays, normalizePayRules, dayMultiplier,
     buildXlsx, saveXlsx, saveBytes, bytesToBase64, XLSX_MIME,
     shareText,
-    getReminder, setReminder, markEntryToday, testReminder, reminderStatusText
+    getReminder, setReminder, markEntryToday, testReminder, reminderStatusText, adStatusText
   };
 })();

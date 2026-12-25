@@ -1,3 +1,21 @@
+Puantaj 1.2.3 (27)
+
+Geçiş reklamı düzeltmesi:
+- Geçiş reklamı artık alttaki banner'dan bağımsız yüklenir (önceden banner yüklenmezse hiç istenmiyordu).
+- Yükleme hatasında 30 sn'den 10 dk'ya kadar artan aralıkla yeniden denenir (önceden tek hatadan sonra oturum boyunca denenmiyordu). Banner için de aynı.
+- Ayarlarda "Reklam durumu" satırı: reklam izni, banner ve geçiş reklamının durumu ile AdMob hata kodu.
+- Gösterim kuralı değişmedi: 5 kayıtta bir, en az 3 dakika arayla; PRO kullanıcılara reklam yok.
+
+Uygulama içi güncelleme:
+- Google Play'de daha yeni sürüm varsa açılışta "Yeni sürüm hazır" penceresi çıkar (günde en fazla bir kez). "Güncelle" Play'in tam ekran güncellemesini başlatır.
+- Bu kod 1.2.3 ile geldiği için pencere 1.2.3 ve sonrasını kullananlarda, bir sonraki sürüm yayınlandığında görünür.
+
+Google Play "Bu sürümdeki yenilikler" metni:
+
+Yeni sürüm çıktığında uygulama içinden güncelleme bildirimi. Reklam gösterimiyle ilgili hata düzeltildi, ayarlara durum bilgisi eklendi.
+
+----- Önceki sürüm -----
+
 Puantaj 1.2.2 (26)
 
 Kod olarak 1.2.1 (25) ile aynıdır; Play Console'da taslakta kalan 25 yerine yeniden yüklemek için sürüm kodu yükseltildi.
