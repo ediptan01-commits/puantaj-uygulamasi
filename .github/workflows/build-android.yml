@@ -215,6 +215,7 @@ jobs:
               implementation "com.google.android.ump:user-messaging-platform:4.0.0"
               // Reklam kütüphanesinin getirdiği eski WorkManager/Room yerine güncel sürüm (R8 kuralları doğru)
               implementation "androidx.work:work-runtime:2.10.0"
+              implementation "com.google.android.play:app-update:2.1.0"
           }
           EOF
 
