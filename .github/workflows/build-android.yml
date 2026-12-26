@@ -175,8 +175,8 @@ jobs:
                   minSdk 24
                   targetSdk 36
 
-                  versionCode 27
-                  versionName "1.2.3"
+                  versionCode 28
+                  versionName "1.2.4"
               }
 
               signingConfigs {
@@ -371,7 +371,7 @@ jobs:
       - name: APK ve AAB dosyalarini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: puantaj-android-v1.2.3
+          name: puantaj-android-v1.2.4
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
@@ -387,7 +387,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v1.2.3"
+          TAG="v1.2.4"
 
           FILES=(
             android/app/build/outputs/apk/debug/app-debug.apk

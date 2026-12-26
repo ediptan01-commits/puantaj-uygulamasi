@@ -1,3 +1,14 @@
+Puantaj 1.2.4 (28)
+
+- Geçiş reklamı sayacı yeniden sayfa açılışlarını da sayıyor (1.0.18'deki davranış): kurumsal veya bireysel sayfa her açıldığında sayaç 1 artar, sayfalar arasında gidip gelince de reklam çıkar. Kural aynı: 5 sayımda bir, en az 3 dakika arayla, PRO'da reklam yok.
+- 1.0.19'da hatırlatma düzeltmesi için açılıştaki otomatik kayıt sayaca sayılmaz olmuştu; hatırlatma davranışı değişmeden sayım ayrı olarak geri getirildi.
+
+Google Play "Bu sürümdeki yenilikler" metni:
+
+Küçük düzeltmeler ve iyileştirmeler.
+
+----- Önceki sürüm -----
+
 Puantaj 1.2.3 (27)
 
 Geçiş reklamı düzeltmesi:
