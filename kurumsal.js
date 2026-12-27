@@ -2395,4 +2395,6 @@ async function shareWorkerStatement(workerId, scope){
 
 loadData();
 render();
+// Sayfa açılışı geçiş reklamı sayacına 1 sayılır (1.0.18'deki gibi: sayfalar arasında gidip gelince de reklam çıkabilsin).
+if (window.PuantajAds) window.PuantajAds.completedPuantajAction();
 

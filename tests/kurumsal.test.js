@@ -267,6 +267,16 @@ test("reklam durumu ayarlarda AdMob hata koduyla görünür", async () => {
   await context.close();
 });
 
+test("sayfa açılışı geçiş reklamı sayacına bir kez sayılır", async () => {
+  const init = () => { window.__adCalls = 0; window.PuantajAds = { completedPuantajAction() { window.__adCalls++; } }; };
+  for (const file of ["kurumsal.html", "bireysel.html"]) {
+    const { page, context, errors } = await openPage(file, { kurumsalPuantaj: oldData() }, { init });
+    assert.equal(await page.evaluate(() => window.__adCalls), 1, file);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test("antetli PDF: logo, firma ve imza alanları", async () => {
   const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const { page, context } = await openPage("kurumsal.html", {

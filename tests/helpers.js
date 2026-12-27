@@ -23,6 +23,7 @@ async function closeBrowser() {
 async function openPage(file, storage = {}, options = {}) {
   const b = await getBrowser();
   const context = await b.newContext({ acceptDownloads: true, viewport: { width: 420, height: 900 } });
+  if (options.init) await context.addInitScript(options.init);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
